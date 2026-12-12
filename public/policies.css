@@ -1,0 +1,217 @@
+:root {
+  color-scheme: dark;
+  --ivory: #f6f1e8;
+  --muted: #c8bba8;
+  --gold: #e6c98a;
+  --line: rgba(198, 161, 91, 0.35);
+  --bg: #07070a;
+  --card: #0d0d12;
+  --serif: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
+  --sans: "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background:
+    radial-gradient(900px 420px at 50% -10%, rgba(198, 161, 91, 0.1), transparent 60%),
+    var(--bg);
+  color: var(--ivory);
+  font-family: var(--sans);
+  line-height: 1.65;
+}
+
+a { color: var(--gold); }
+a:hover { color: #f5e2b8; }
+
+:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+.skip {
+  position: absolute;
+  left: 1rem;
+  top: 1rem;
+  transform: translateY(-160%);
+  background: #f5e2b8;
+  color: #1a1408;
+  padding: 0.5rem 0.8rem;
+  border-radius: 999px;
+  text-decoration: none;
+}
+
+.skip:focus { transform: none; }
+
+.wrap {
+  width: min(760px, calc(100% - 2rem));
+  margin: 0 auto;
+}
+
+header.top {
+  border-bottom: 1px solid var(--line);
+  background: rgba(7, 7, 10, 0.86);
+}
+
+header.top .wrap {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 0;
+}
+
+.brand {
+  font-family: var(--serif);
+  letter-spacing: 0.28em;
+  text-decoration: none;
+  color: var(--gold);
+  font-size: 0.95rem;
+}
+
+main { padding: 2.5rem 0 4rem; }
+
+h1 {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: clamp(2.2rem, 5vw, 3.4rem);
+  line-height: 1.05;
+  margin: 0.4rem 0 0.6rem;
+}
+
+h2 {
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 1.7rem;
+  line-height: 1.2;
+  margin: 2rem 0 0.5rem;
+}
+
+p, li { color: var(--muted); }
+
+.notice {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 0.9rem 1rem;
+  background: var(--card);
+  color: var(--ivory);
+}
+
+.kicker {
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  color: var(--gold);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  margin: 1rem 0 1.5rem;
+}
+
+th, td {
+  border-bottom: 1px solid rgba(246, 241, 232, 0.1);
+  text-align: left;
+  vertical-align: top;
+  padding: 0.7rem 0.45rem;
+}
+
+th { color: var(--ivory); font-weight: 600; }
+
+footer.site {
+  border-top: 1px solid var(--line);
+  padding: 1.5rem 0 5rem;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+footer.site nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.1rem;
+  margin: 0.8rem 0;
+}
+
+button.linkish, .linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--gold);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.banner, .modal {
+  font-family: var(--sans);
+}
+
+.banner {
+  position: fixed;
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 20;
+  margin: 0 auto;
+  max-width: 46rem;
+  background: rgba(13, 13, 18, 0.96);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 1rem;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+}
+
+.banner p { color: var(--ivory); margin: 0 0 0.8rem; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+.actions button, .modal button.choice {
+  min-height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 201, 138, 0.45);
+  background: transparent;
+  color: var(--ivory);
+  padding: 0.45rem 0.9rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.scrim {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.72);
+  z-index: 30;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0.75rem;
+}
+
+.modal {
+  width: min(34rem, 100%);
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 1.2rem;
+  max-height: 90svh;
+  overflow: auto;
+}
+
+.modal h2 { margin-top: 0; }
+
+.card {
+  border: 1px solid rgba(246, 241, 232, 0.1);
+  border-radius: 14px;
+  padding: 0.8rem;
+  margin: 0.6rem 0;
+}
+
+@media (min-width: 700px) {
+  .scrim { align-items: center; }
+}
