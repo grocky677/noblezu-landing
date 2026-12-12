@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../useReducedMotion";
 
-type AgentStep = { type: "agent"; id: string; text: string; min: number; max: number };
-type CustomerStep = { type: "customer"; id: string; text: string; min: number };
+type SpokenStep = {
+  type: "agent" | "customer";
+  id: string;
+  text: string;
+  clip: string;
+  min: number;
+  max: number;
+};
+type AgentStep = SpokenStep & { type: "agent" };
+type CustomerStep = SpokenStep & { type: "customer" };
 type QuoteStep = { type: "quote"; phase: "estimate" | "sent" | "approved"; min: number };
 type SmsStep = { type: "sms"; min: number };
 type Step = AgentStep | CustomerStep | QuoteStep | SmsStep;
@@ -11,6 +19,7 @@ const STEPS: readonly Step[] = [
   {
     type: "agent",
     id: "agent-1",
+    clip: "/audio/agent-1.mp3",
     text: "Hey, I'm Noblezu's intake agent. Point your camera at the unit and tell me what's going on.",
     min: 3400,
     max: 12000,
@@ -18,15 +27,18 @@ const STEPS: readonly Step[] = [
   {
     type: "customer",
     id: "customer",
+    clip: "/audio/customer-1.mp3",
     text: "My AC outside stopped spinning and there's ice building up on the line.",
     min: 2400,
+    max: 11000,
   },
   {
     type: "agent",
     id: "agent-2",
+    clip: "/audio/agent-2.mp3",
     text: "Got it — I can see the frosted suction line and the fan motor isn't turning. Give me two seconds to price that out for you.",
     min: 4600,
-    max: 16000,
+    max: 14000,
   },
   { type: "quote", phase: "estimate", min: 1300 },
   { type: "quote", phase: "sent", min: 1200 },
@@ -34,91 +46,88 @@ const STEPS: readonly Step[] = [
   {
     type: "agent",
     id: "agent-3",
+    clip: "/audio/agent-3.mp3",
     text: "You're all set. The owner just approved your quote and I texted it straight to your phone so you can book a time.",
     min: 4800,
-    max: 16000,
+    max: 14000,
   },
   { type: "sms", min: 700 },
 ];
 
 const LAST = STEPS.length - 1;
+const CLIPS = STEPS.filter((step): step is SpokenStep => step.type === "agent" || step.type === "customer").map(
+  (step) => step.clip,
+);
 
 type Phase = "idle" | "playing" | "paused" | "done";
 
-let speakToken = 0;
-let keepAlive = 0;
+let clipToken = 0;
+let player: HTMLAudioElement | null = null;
 
-function synth(): SpeechSynthesis | null {
-  if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-  return window.speechSynthesis;
-}
-
-function bestVoice(): SpeechSynthesisVoice | null {
-  const engine = synth();
-  if (!engine) return null;
-  const voices = engine.getVoices();
-  if (!voices.length) return null;
-  const english = voices.filter((voice) => /^en([-_]|$)/i.test(voice.lang) || /english/i.test(voice.name));
-  const pool = english.length ? english : voices;
-  const score = (voice: SpeechSynthesisVoice) => {
-    const name = voice.name.toLowerCase();
-    let value = 0;
-    if (/natural|neural|premium|enhanced/.test(name)) value += 6;
-    if (/samantha|daniel|karen|moira|serena|google us english|google uk english/.test(name)) value += 4;
-    if (voice.lang.toLowerCase() === "en-us") value += 2;
-    if (/compact|espeak/.test(name)) value -= 4;
-    if (voice.localService) value += 1;
-    return value;
-  };
-  return pool.slice().sort((a, b) => score(b) - score(a))[0] ?? null;
-}
-
-function cancelSpeech() {
-  speakToken += 1;
-  window.clearInterval(keepAlive);
-  keepAlive = 0;
-  try {
-    synth()?.cancel();
-  } catch {
-    /* Speech synthesis is unavailable in this browser. */
+function sharedPlayer() {
+  if (!player) {
+    player = new Audio();
+    player.preload = "auto";
   }
+  return player;
 }
 
-function speakNow(text: string, ondone: () => void) {
-  const engine = synth();
-  if (!engine || typeof SpeechSynthesisUtterance !== "function") {
+function clipIsOpen() {
+  return Boolean(player && player.src && !player.ended && player.currentTime > 0);
+}
+
+function haltClip() {
+  clipToken += 1;
+  if (!player) return;
+  player.onended = null;
+  player.onerror = null;
+  player.pause();
+}
+
+function pauseClip() {
+  player?.pause();
+}
+
+function resumeClip(ondone: () => void) {
+  const clip = player;
+  if (!clip || !clip.src || clip.ended) {
     ondone();
     return;
   }
-  const token = ++speakToken;
-  const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = "en-US";
-  utter.rate = 0.98;
-  utter.pitch = 1;
-  const voice = bestVoice();
-  if (voice) utter.voice = voice;
+  const token = clipToken;
+  void clip.play().catch((error: unknown) => {
+    if (token !== clipToken) return;
+    const name = error instanceof DOMException ? error.name : "";
+    if (name === "AbortError") return;
+    ondone();
+  });
+}
+
+function playClip(src: string, ondone: () => void) {
+  const clip = sharedPlayer();
+  const token = ++clipToken;
   const finish = () => {
-    if (token !== speakToken) return;
-    window.clearInterval(keepAlive);
-    keepAlive = 0;
+    if (token !== clipToken) return;
     ondone();
   };
-  utter.onend = finish;
-  utter.onerror = finish;
-  window.clearInterval(keepAlive);
-  keepAlive = window.setInterval(() => {
+  clip.onended = finish;
+  clip.onerror = finish;
+  clip.pause();
+  const absolute = new URL(src, window.location.href).href;
+  if (clip.src !== absolute) clip.src = src;
+  else {
     try {
-      if (engine.speaking) engine.resume();
+      clip.currentTime = 0;
     } catch {
-      /* ignore */
+      /* The clip is not seekable until metadata loads. */
     }
-  }, 4000);
-  try {
-    engine.resume();
-    engine.speak(utter);
-  } catch {
-    finish();
   }
+  void clip.play().catch((error: unknown) => {
+    if (token !== clipToken) return;
+    const name = error instanceof DOMException ? error.name : "";
+    if (name === "AbortError") return;
+    finish();
+  });
 }
 
 function formatClock(total: number) {
@@ -177,18 +186,14 @@ export function MockCall({ onSeen }: Props) {
     return false;
   };
 
-  const speakSoon = (gen: number, text: string) => {
-    window.setTimeout(() => {
-      if (genRef.current !== gen || pausedRef.current || !voiceRef.current) return;
-      speakNow(text, () => {
-        if (genRef.current === gen) speechDoneRef.current = true;
-      });
-    }, 60);
+  const playSoon = (gen: number, src: string) => {
+    if (genRef.current !== gen || pausedRef.current || !voiceRef.current) return;
+    playClip(src, () => {
+      if (genRef.current === gen) speechDoneRef.current = true;
+    });
   };
 
   const run = async (gen: number, from: number) => {
-    await delay(40);
-    if (genRef.current !== gen) return;
     for (let index = from; index < STEPS.length; index += 1) {
       if (genRef.current !== gen) return;
       while (pausedRef.current && genRef.current === gen) await delay(40);
@@ -198,14 +203,17 @@ export function MockCall({ onSeen }: Props) {
       reveal(index);
       const min = reducedRef.current ? 0 : "min" in step ? step.min : 0;
       const max =
-        step.type === "agent" ? Math.max(min, reducedRef.current ? 22000 : step.max) : min;
+        step.type === "agent" || step.type === "customer"
+          ? Math.max(min, reducedRef.current ? 22000 : step.max)
+          : min;
 
-      if (step.type === "agent") {
-        setSpeaking(true);
+      if (step.type === "agent" || step.type === "customer") {
         if (voiceRef.current) {
+          setSpeaking(step.type === "agent");
           speechDoneRef.current = false;
-          speakSoon(gen, step.text);
+          playSoon(gen, step.clip);
         } else {
+          setSpeaking(false);
           speechDoneRef.current = true;
         }
       } else {
@@ -232,26 +240,30 @@ export function MockCall({ onSeen }: Props) {
     speechDoneRef.current = true;
     if (resetTimer) setSeconds(0);
     reveal(from - 1);
-    // cancel() and speak() in the same turn drops the utterance in Chrome.
-    cancelSpeech();
+    haltClip();
     void run(gen, from);
   };
 
   useEffect(() => {
-    const engine = synth();
-    if (!engine) return;
-    const prime = () => {
-      engine.getVoices();
+    const primed = CLIPS.map((src) => {
+      const clip = new Audio();
+      clip.preload = "auto";
+      clip.src = src;
+      return clip;
+    });
+    return () => {
+      primed.forEach((clip) => {
+        clip.pause();
+        clip.removeAttribute("src");
+        clip.load();
+      });
     };
-    prime();
-    engine.addEventListener("voiceschanged", prime);
-    return () => engine.removeEventListener("voiceschanged", prime);
   }, []);
 
   useEffect(() => {
     return () => {
       genRef.current += 1;
-      cancelSpeech();
+      haltClip();
     };
   }, []);
 
@@ -298,7 +310,7 @@ export function MockCall({ onSeen }: Props) {
       pausedRef.current = true;
       setPhase("paused");
       setSpeaking(false);
-      cancelSpeech();
+      pauseClip();
       return;
     }
     if (phase === "paused") {
@@ -307,9 +319,17 @@ export function MockCall({ onSeen }: Props) {
       setVoiceOn(true);
       setPhase("playing");
       const step = STEPS[stepRef.current];
-      if (step?.type === "agent" && !speechDoneRef.current) {
-        setSpeaking(true);
-        speakSoon(genRef.current, step.text);
+      if ((step?.type === "agent" || step?.type === "customer") && !speechDoneRef.current) {
+        setSpeaking(step.type === "agent");
+        if (clipIsOpen()) {
+          resumeClip(() => {
+            speechDoneRef.current = true;
+          });
+        } else {
+          playClip(step.clip, () => {
+            speechDoneRef.current = true;
+          });
+        }
       }
       return;
     }
@@ -320,7 +340,9 @@ export function MockCall({ onSeen }: Props) {
     if (voiceRef.current) {
       voiceRef.current = false;
       setVoiceOn(false);
-      cancelSpeech();
+      setSpeaking(false);
+      speechDoneRef.current = true;
+      haltClip();
       return;
     }
     if (phase === "paused") {
