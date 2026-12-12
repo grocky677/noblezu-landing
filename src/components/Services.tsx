@@ -4,6 +4,7 @@ import { useReducedMotion } from "../useReducedMotion";
 const SERVICES = [
   {
     id: "intake",
+    num: "01",
     label: "Main service",
     title: "FaceTime AI Visual Intake, AI Quoting & Approved Lead Messenger",
     price: "$5,000",
@@ -11,6 +12,7 @@ const SERVICES = [
   },
   {
     id: "receptionist",
+    num: "02",
     label: "",
     title: "AI Receptionist",
     price: "",
@@ -18,6 +20,7 @@ const SERVICES = [
   },
   {
     id: "website",
+    num: "03",
     label: "",
     title: "Custom Website + 24/7 Security & Chatbot",
     price: "",
@@ -25,27 +28,40 @@ const SERVICES = [
   },
 ] as const;
 
-function ServiceCard({ service }: { service: (typeof SERVICES)[number] }) {
+function ServiceCard({
+  service,
+  index,
+  onReveal,
+}: {
+  service: (typeof SERVICES)[number];
+  index: number;
+  onReveal: (step: number) => void;
+}) {
   const reduced = useReducedMotion();
   const ref = useRef<HTMLElement>(null);
   const [shown, setShown] = useState(false);
 
   useEffect(() => {
-    if (reduced) {
+    const reveal = () => {
       setShown(true);
+      onReveal(index + 1);
+    };
+
+    if (reduced) {
+      reveal();
       return;
     }
 
     const node = ref.current;
     if (!node || typeof IntersectionObserver === "undefined") {
-      setShown(true);
+      reveal();
       return;
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setShown(true);
+          reveal();
           observer.disconnect();
         }
       },
@@ -54,42 +70,60 @@ function ServiceCard({ service }: { service: (typeof SERVICES)[number] }) {
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, [reduced]);
+  }, [reduced, index, onReveal]);
 
   const visible = reduced || shown;
+  const lit = index + 1;
 
   return (
-    <article
-      ref={ref}
-      id={service.id}
-      className={visible ? "service is-visible" : "service"}
-      data-testid={service.price ? "main-service" : `service-${service.id}`}
-    >
-      {service.price ? (
-        <div className="service-top">
-          <p className="service-kicker">{service.label}</p>
-          <p className="service-price" data-testid="service-price">
-            {service.price}
+    <li>
+      <article
+        ref={ref}
+        id={service.id}
+        className={visible ? "service is-visible" : "service"}
+        data-testid={service.price ? "main-service" : `service-${service.id}`}
+        data-step={service.num}
+      >
+        <div className="service-num-row">
+          <p className="service-num" aria-hidden="true">
+            {service.num}
           </p>
+          <span className="service-stack" aria-hidden="true">
+            <span className={lit >= 1 ? "on" : ""} />
+            <span className={lit >= 2 ? "on" : ""} />
+            <span className={lit >= 3 ? "on" : ""} />
+          </span>
         </div>
-      ) : null}
-      <h3>{service.title}</h3>
-      <p className="service-body">{service.body}</p>
-    </article>
+        {service.price ? (
+          <div className="service-top">
+            <p className="service-kicker">{service.label}</p>
+            <p className="service-price" data-testid="service-price">
+              {service.price}
+            </p>
+          </div>
+        ) : null}
+        <h3>{service.title}</h3>
+        <p className="service-body">{service.body}</p>
+      </article>
+    </li>
   );
 }
 
-export function Services() {
+type Props = {
+  onReveal: (step: number) => void;
+};
+
+export function Services({ onReveal }: Props) {
   return (
     <section id="services" className="services" aria-labelledby="services-heading" data-testid="services">
       <h2 id="services-heading" className="sr-only">
         Services
       </h2>
-      <div className="services-list">
-        {SERVICES.map((service) => (
-          <ServiceCard key={service.id} service={service} />
+      <ol className="services-list">
+        {SERVICES.map((service, index) => (
+          <ServiceCard key={service.id} service={service} index={index} onReveal={onReveal} />
         ))}
-      </div>
+      </ol>
     </section>
   );
 }
