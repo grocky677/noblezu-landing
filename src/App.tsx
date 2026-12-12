@@ -3,7 +3,7 @@ import { CookieBanner } from "./components/CookieBanner";
 import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { Hero } from "./components/Hero";
-import { Services } from "./components/Services";
+import { Build } from "./components/Build";
 
 export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -25,7 +25,7 @@ export default function App() {
       <Header />
       <main id="main">
         <Hero />
-        <Services />
+        <Build />
       </main>
       <Footer onCookies={openSettings} />
       <CookieBanner settingsOpen={settingsOpen} onOpenSettings={openSettings} onCloseSettings={closeSettings} />
