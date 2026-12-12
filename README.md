@@ -1,11 +1,13 @@
 # Noblezu
 
-A one-page landing site for Noblezu, the private concierge for service brands. It introduces the flagship FaceTime AI Visual Intake, AI Quoting Agent, and Lead Messenger, with a scroll-driven walkthrough, a small WebGL studio, and the written offer.
+A one-page site for the three services Noblezu sells.
+
+The page is black, type-only, and has no pictures. The first screen is a short statement. Each service enters as you scroll to it. The flagship service is listed at $5,000.
 
 ## Scripts
 
 ```bash
-npm install
+npm ci
 npm run build
 npm run preview
 ```
@@ -22,8 +24,8 @@ npm run preview
 - `/accessibility.html`
 - `/refund-policy.html`
 
-Security headers (content security policy, frame denial, referrer policy, and a locked-down permissions policy) are set in the blueprint and mirrored on the local preview server.
+Security headers are set in the blueprint and mirrored on the local preview server.
 
 ## Policies
 
-The five policy pages follow the plain-English shape used on The Mami House site, rewritten for Noblezu, New York law, and the visual-intake, receptionist, and chatbot services. They are templates, not legal advice.
+The five policy pages are plain-English templates for Noblezu and New York law. They are not legal advice. `node scripts/render-policies.mjs` rewrites the HTML in `public/` from the same source.

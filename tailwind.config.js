@@ -4,23 +4,15 @@ export default {
   theme: {
     extend: {
       colors: {
-        obsidian: "#07070A",
-        ink: "#0D0D12",
-        ivory: "#F6F1E8",
-        gold: {
-          1: "#F5E2B8",
-          2: "#E6C98A",
-          3: "#C6A15B",
+        black: "#000000",
+        white: "#FFFFFF",
+        zinc: {
+          400: "#A1A1AA",
+          500: "#71717A",
         },
-        emerald: "#10B981",
       },
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
-        serif: ['"Cormorant Garamond"', "Georgia", "serif"],
-        display: ["Cinzel", "Georgia", "serif"],
-      },
-      boxShadow: {
-        gold: "0 0 0 1px rgba(198,161,91,0.45), 0 24px 60px rgba(0,0,0,0.35)",
+        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
       },
     },
   },

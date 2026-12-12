@@ -61,7 +61,7 @@
     box.checked = optionalOn;
     var actions = document.createElement("div");
     actions.className = "actions";
-    actions.appendChild(button("Essential Only", function () {
+    actions.appendChild(button("Essential only", function () {
       write("essential", false);
       closeModal();
       removeBanner();
@@ -91,6 +91,7 @@
   function removeBanner() {
     var existing = document.querySelector("[data-consent-banner]");
     if (existing) existing.remove();
+    document.body.classList.remove("has-consent-banner");
   }
 
   function showBanner() {
@@ -104,17 +105,18 @@
     copy.textContent = "This site stores one essential choice on your device. It does not use analytics or advertising cookies. Optional embeds stay off unless you allow them.";
     var actions = document.createElement("div");
     actions.className = "actions";
-    actions.appendChild(button("Essential Only", function () {
+    actions.appendChild(button("Essential only", function () {
       write("essential", false);
       removeBanner();
     }));
-    actions.appendChild(button("Cookie Settings", openModal));
-    actions.appendChild(button("Accept All", function () {
+    actions.appendChild(button("Cookie settings", openModal));
+    actions.appendChild(button("Accept all", function () {
       write("all", true);
       removeBanner();
     }));
     banner.appendChild(copy);
     banner.appendChild(actions);
+    document.body.classList.add("has-consent-banner");
     document.body.appendChild(banner);
   }
 
