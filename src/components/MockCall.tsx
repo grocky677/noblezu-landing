@@ -44,6 +44,14 @@ const LINES: readonly LineStep[] = [
   },
 ];
 
+const LAST_LINE = LINES.length - 1;
+
+function lineCursor(index: number) {
+  if (index < 0) return -1;
+  if (index > LAST_LINE) return LAST_LINE + 1;
+  return index;
+}
+
 const ITEMS = [
   ["Run capacitor", "$85 – $120"],
   ["Condenser fan motor", "$310 – $390"],
@@ -212,6 +220,8 @@ export function MockCall({ onSeen }: Props) {
   const stepRef = useRef(-1);
   const speechDoneRef = useRef(true);
   const approvedRef = useRef(false);
+  const presentedRef = useRef(false);
+  const skipGateRef = useRef(false);
   const onSeenRef = useRef(onSeen);
   reducedRef.current = reduced;
   onSeenRef.current = onSeen;
@@ -286,15 +296,34 @@ export function MockCall({ onSeen }: Props) {
   };
 
   const run = async (gen: number, from: number) => {
-    for (let index = from; index < STEPS.length; index += 1) {
+    let index = from;
+    if (presentedRef.current) {
+      presentedRef.current = false;
+      skipGateRef.current = false;
+      const step = STEPS[index];
+      if (!step || genRef.current !== gen) return;
+      if (isSpoken(step)) {
+        const min = reducedRef.current ? 0 : step.min;
+        const max = Math.max(min, reducedRef.current ? 0 : step.max);
+        const ok = await hold(gen, min, max, voiceRef.current);
+        if (!ok) return;
+      }
+      index += 1;
+    }
+
+    for (; index < STEPS.length; index += 1) {
       if (genRef.current !== gen) return;
       while (pausedRef.current && genRef.current === gen) await delay(40);
       if (genRef.current !== gen) return;
 
       const step = STEPS[index];
       if (step.kind === "intake") {
-        const ready = await holdPipeline(gen);
-        if (!ready) return;
+        if (skipGateRef.current) {
+          skipGateRef.current = false;
+        } else {
+          const ready = await holdPipeline(gen);
+          if (!ready) return;
+        }
         while (pausedRef.current && genRef.current === gen) await delay(40);
         if (genRef.current !== gen) return;
       }
@@ -331,6 +360,8 @@ export function MockCall({ onSeen }: Props) {
   const start = (from: number, voice: boolean, resetTimer: boolean) => {
     const gen = ++genRef.current;
     startedRef.current = true;
+    presentedRef.current = false;
+    skipGateRef.current = false;
     voiceRef.current = voice;
     pausedRef.current = false;
     approvedRef.current = false;
@@ -450,7 +481,12 @@ export function MockCall({ onSeen }: Props) {
       const step = STEPS[stepRef.current];
       if (step && isSpoken(step) && !speechDoneRef.current && voiceRef.current) {
         setSpeaking(agentSpeaking(step));
-        if (clipIsOpen()) {
+        const clip = player;
+        const absolute = new URL(step.clip, window.location.href).href;
+        const sameClip = Boolean(clip && clip.src === absolute && !clip.ended);
+        if (sameClip && clip && !clip.paused) {
+          /* A line arrow already started this clip. */
+        } else if (sameClip && clipIsOpen()) {
           resumeClip(() => {
             speechDoneRef.current = true;
           });
@@ -485,6 +521,8 @@ export function MockCall({ onSeen }: Props) {
   const onReplay = () => {
     if (reducedRef.current) {
       genRef.current += 1;
+      presentedRef.current = false;
+      skipGateRef.current = false;
       haltClip();
       voiceRef.current = false;
       pausedRef.current = false;
@@ -506,6 +544,108 @@ export function MockCall({ onSeen }: Props) {
     setForced(true);
   };
 
+  const seekLine = (target: number) => {
+    const step = STEPS[target];
+    if (!step || step.kind !== "line") return;
+
+    if (reducedRef.current) {
+      genRef.current += 1;
+      presentedRef.current = false;
+      skipGateRef.current = false;
+      startedRef.current = true;
+      pausedRef.current = true;
+      approvedRef.current = false;
+      speechDoneRef.current = true;
+      haltClip();
+      setSpeaking(false);
+      setForced(false);
+      setPulsing(false);
+      reveal(target);
+      setPhase("paused");
+      return;
+    }
+
+    const gen = ++genRef.current;
+    const keepPaused = pausedRef.current;
+    startedRef.current = true;
+    presentedRef.current = false;
+    skipGateRef.current = false;
+    approvedRef.current = false;
+    speechDoneRef.current = true;
+    setSpeaking(false);
+    setForced(false);
+    setPulsing(false);
+    haltClip();
+
+    if (keepPaused) {
+      pausedRef.current = true;
+      reveal(target);
+      if (voiceRef.current) {
+        setSpeaking(agentSpeaking(step));
+        speechDoneRef.current = false;
+        playClip(step.clip, () => {
+          if (genRef.current === gen) speechDoneRef.current = true;
+        });
+      }
+      presentedRef.current = true;
+      void run(gen, target);
+      return;
+    }
+
+    pausedRef.current = false;
+    setPhase("playing");
+    void run(gen, target);
+  };
+
+  const enterPipeline = () => {
+    if (reducedRef.current) {
+      genRef.current += 1;
+      presentedRef.current = false;
+      skipGateRef.current = false;
+      startedRef.current = true;
+      pausedRef.current = false;
+      approvedRef.current = true;
+      speechDoneRef.current = true;
+      haltClip();
+      setSpeaking(false);
+      setForced(true);
+      setPulsing(false);
+      reveal(LAST);
+      setPhase("done");
+      return;
+    }
+
+    const gen = ++genRef.current;
+    startedRef.current = true;
+    presentedRef.current = false;
+    skipGateRef.current = true;
+    pausedRef.current = false;
+    approvedRef.current = false;
+    speechDoneRef.current = true;
+    setSpeaking(false);
+    setForced(false);
+    setPulsing(false);
+    setPhase("playing");
+    haltClip();
+    void run(gen, INTAKE);
+  };
+
+  const onBack = () => {
+    const cursor = lineCursor(stepRef.current);
+    if (cursor <= 0) return;
+    seekLine(cursor > LAST_LINE ? LAST_LINE : cursor - 1);
+  };
+
+  const onForward = () => {
+    const cursor = lineCursor(stepRef.current);
+    if (cursor > LAST_LINE) return;
+    if (cursor === LAST_LINE) {
+      enterPipeline();
+      return;
+    }
+    seekLine(cursor + 1);
+  };
+
   const lines = STEPS.filter((step, index): step is LineStep => step.kind === "line" && index <= stepIndex);
   const itemCount = STEPS.filter((step, index) => step.kind === "item" && index <= stepIndex).length;
   const showQuote = stepIndex >= INTAKE;
@@ -515,6 +655,9 @@ export function MockCall({ onSeen }: Props) {
   const showMessenger = stepIndex >= MESSENGER;
   const showDelivered = stepIndex >= DELIVERED;
   const playLabel = phase === "playing" ? "Pause" : "Play live call";
+  const cursor = lineCursor(stepIndex);
+  const canBack = cursor > 0;
+  const canForward = cursor <= LAST_LINE;
 
   return (
     <section id="live-call" className="live-call" aria-labelledby="live-call-heading" data-testid="mock-call" data-call-phase={phase}>
@@ -565,6 +708,28 @@ export function MockCall({ onSeen }: Props) {
           <button type="button" data-testid="call-replay" onClick={onReplay}>
             Replay
           </button>
+          <div className="call-steps">
+            <button
+              type="button"
+              className="call-step"
+              data-testid="call-prev"
+              aria-label="Previous line"
+              disabled={!canBack}
+              onClick={onBack}
+            >
+              <span aria-hidden="true">←</span>
+            </button>
+            <button
+              type="button"
+              className="call-step"
+              data-testid="call-next"
+              aria-label="Next line"
+              disabled={!canForward}
+              onClick={onForward}
+            >
+              <span aria-hidden="true">→</span>
+            </button>
+          </div>
         </div>
       </div>
 

@@ -653,6 +653,13 @@ input {
   border-color: #ffffff;
 }
 
+.call-controls button:disabled,
+.call-controls button:disabled:hover {
+  color: #52525b;
+  border-color: #27272a;
+  cursor: default;
+}
+
 .approved {
   display: flex;
   align-items: center;
@@ -750,14 +757,35 @@ input {
 .call-controls {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.5rem;
   margin-top: 1rem;
   padding-top: 0.9rem;
   border-top: 1px solid #27272a;
 }
 
+.call-controls button,
+.call-steps {
+  flex: 0 0 auto;
+}
+
 .call-controls button {
   white-space: nowrap;
+}
+
+.call-steps {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.call-controls button.call-step {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  padding: 0;
+  font-size: 1.0625rem;
+  letter-spacing: 0;
+  line-height: 1;
 }
 
 @keyframes rise {
