@@ -1,63 +1,88 @@
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../useReducedMotion";
 
-type SpokenStep = {
-  type: "agent" | "customer";
+type LineStep = {
+  kind: "line";
   id: string;
+  who: "agent" | "customer";
   text: string;
   clip: string;
   min: number;
   max: number;
 };
-type AgentStep = SpokenStep & { type: "agent" };
-type CustomerStep = SpokenStep & { type: "customer" };
-type QuoteStep = { type: "quote"; phase: "estimate" | "sent" | "approved"; min: number };
-type SmsStep = { type: "sms"; min: number };
-type Step = AgentStep | CustomerStep | QuoteStep | SmsStep;
+type WrapStep = { kind: "wrap"; clip: string; min: number; max: number };
+type MarkStep = { kind: "intake" | "item" | "total" | "owner" | "approve" | "approved" | "messenger" | "delivered"; min: number };
+type Step = LineStep | WrapStep | MarkStep;
 
-const STEPS: readonly Step[] = [
+const LINES: readonly LineStep[] = [
   {
-    type: "agent",
+    kind: "line",
     id: "agent-1",
+    who: "agent",
     clip: "/audio/agent-1.mp3",
     text: "Hey, I'm Noblezu's intake agent. Point your camera at the unit and tell me what's going on.",
     min: 3400,
     max: 12000,
   },
   {
-    type: "customer",
+    kind: "line",
     id: "customer",
+    who: "customer",
     clip: "/audio/customer-1.mp3",
     text: "My AC outside stopped spinning and there's ice building up on the line.",
     min: 2400,
     max: 11000,
   },
   {
-    type: "agent",
+    kind: "line",
     id: "agent-2",
+    who: "agent",
     clip: "/audio/agent-2.mp3",
     text: "Got it — I can see the frosted suction line and the fan motor isn't turning. Give me two seconds to price that out for you.",
     min: 4600,
     max: 14000,
   },
-  { type: "quote", phase: "estimate", min: 1300 },
-  { type: "quote", phase: "sent", min: 1200 },
-  { type: "quote", phase: "approved", min: 1400 },
+];
+
+const ITEMS = [
+  ["Run capacitor", "$85 – $120"],
+  ["Condenser fan motor", "$310 – $390"],
+  ["Recovery and labor", "$90 – $110"],
+] as const;
+
+const STEPS: readonly Step[] = [
+  ...LINES,
+  { kind: "intake", min: 620 },
+  { kind: "item", min: 460 },
+  { kind: "item", min: 460 },
+  { kind: "item", min: 460 },
+  { kind: "total", min: 680 },
+  { kind: "owner", min: 520 },
+  { kind: "approve", min: 1700 },
+  { kind: "approved", min: 860 },
+  { kind: "messenger", min: 420 },
   {
-    type: "agent",
-    id: "agent-3",
+    kind: "wrap",
     clip: "/audio/agent-3.mp3",
-    text: "You're all set. The owner just approved your quote and I texted it straight to your phone so you can book a time.",
     min: 4800,
     max: 14000,
   },
-  { type: "sms", min: 700 },
+  { kind: "delivered", min: 480 },
 ];
 
 const LAST = STEPS.length - 1;
-const CLIPS = STEPS.filter((step): step is SpokenStep => step.type === "agent" || step.type === "customer").map(
-  (step) => step.clip,
-);
+const CLIPS = ["/audio/agent-1.mp3", "/audio/customer-1.mp3", "/audio/agent-2.mp3", "/audio/agent-3.mp3"];
+
+function stepAt(kind: Step["kind"]) {
+  return STEPS.findIndex((step) => step.kind === kind);
+}
+
+const INTAKE = stepAt("intake");
+const TOTAL = stepAt("total");
+const OWNER = stepAt("owner");
+const APPROVED = stepAt("approved");
+const MESSENGER = stepAt("messenger");
+const DELIVERED = stepAt("delivered");
 
 type Phase = "idle" | "playing" | "paused" | "done";
 
@@ -142,13 +167,43 @@ function delay(ms: number) {
   });
 }
 
+function isSpoken(step: Step): step is LineStep | WrapStep {
+  return step.kind === "line" || step.kind === "wrap";
+}
+
+function agentSpeaking(step: Step | undefined) {
+  if (!step) return false;
+  if (step.kind === "wrap") return true;
+  return step.kind === "line" && step.who === "agent";
+}
+
+function FaceTimeIcon() {
+  return (
+    <svg className="ft-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+      <rect x="1.15" y="3.35" width="9.1" height="9.3" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M11.1 6.35 14.7 4.35v7.3l-3.6-2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg className="check" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+      <path d="M5 12.5 10 17.5 19 7" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 type Props = {
   onSeen?: () => void;
 };
 
 export function MockCall({ onSeen }: Props) {
   const reduced = useReducedMotion();
-  const sectionRef = useRef<HTMLElement>(null);
+  const phoneRef = useRef<HTMLDivElement>(null);
+  const pipelineRef = useRef<HTMLDivElement>(null);
+  const pipeRef = useRef<HTMLDivElement>(null);
+  const fillRef = useRef<HTMLSpanElement>(null);
   const reducedRef = useRef(reduced);
   const voiceRef = useRef(false);
   const pausedRef = useRef(false);
@@ -156,6 +211,7 @@ export function MockCall({ onSeen }: Props) {
   const startedRef = useRef(false);
   const stepRef = useRef(-1);
   const speechDoneRef = useRef(true);
+  const approvedRef = useRef(false);
   const onSeenRef = useRef(onSeen);
   reducedRef.current = reduced;
   onSeenRef.current = onSeen;
@@ -165,21 +221,57 @@ export function MockCall({ onSeen }: Props) {
   const [stepIndex, setStepIndex] = useState(-1);
   const [speaking, setSpeaking] = useState(false);
   const [seconds, setSeconds] = useState(0);
+  const [forced, setForced] = useState(false);
+  const [pulsing, setPulsing] = useState(false);
 
   const reveal = (index: number) => {
     stepRef.current = index;
     setStepIndex(index);
   };
 
-  const waitStep = async (gen: number, min: number, max: number) => {
+  const hold = async (gen: number, min: number, max: number, spoken: boolean) => {
     let elapsed = 0;
     while (genRef.current === gen) {
       if (pausedRef.current) {
         await delay(40);
         continue;
       }
-      const speechDone = speechDoneRef.current || !voiceRef.current;
-      if ((speechDone && elapsed >= min) || elapsed >= max) return true;
+      const ready = !spoken || speechDoneRef.current || !voiceRef.current;
+      if ((ready && elapsed >= min) || elapsed >= max) return true;
+      await delay(40);
+      elapsed += 40;
+    }
+    return false;
+  };
+
+  const holdPipeline = async (gen: number) => {
+    while (genRef.current === gen) {
+      if (pausedRef.current) {
+        await delay(40);
+        continue;
+      }
+      const node = pipelineRef.current;
+      if (node) {
+        const rect = node.getBoundingClientRect();
+        if (rect.top < window.innerHeight * 0.78 && rect.bottom > window.innerHeight * 0.18) return true;
+      }
+      await delay(40);
+    }
+    return false;
+  };
+
+  const holdApprove = async (gen: number, min: number) => {
+    let elapsed = 0;
+    while (genRef.current === gen) {
+      if (approvedRef.current) return true;
+      if (pausedRef.current) {
+        await delay(40);
+        continue;
+      }
+      if (elapsed >= min) {
+        approvedRef.current = true;
+        return true;
+      }
       await delay(40);
       elapsed += 40;
     }
@@ -200,28 +292,35 @@ export function MockCall({ onSeen }: Props) {
       if (genRef.current !== gen) return;
 
       const step = STEPS[index];
-      reveal(index);
-      const min = reducedRef.current ? 0 : "min" in step ? step.min : 0;
-      const max =
-        step.type === "agent" || step.type === "customer"
-          ? Math.max(min, reducedRef.current ? 22000 : step.max)
-          : min;
+      if (step.kind === "intake") {
+        const ready = await holdPipeline(gen);
+        if (!ready) return;
+        while (pausedRef.current && genRef.current === gen) await delay(40);
+        if (genRef.current !== gen) return;
+      }
 
-      if (step.type === "agent" || step.type === "customer") {
-        if (voiceRef.current) {
-          setSpeaking(step.type === "agent");
-          speechDoneRef.current = false;
-          playSoon(gen, step.clip);
-        } else {
-          setSpeaking(false);
-          speechDoneRef.current = true;
-        }
+      reveal(index);
+      const spoken = isSpoken(step);
+      const min =
+        reducedRef.current ? 0 : step.kind === "wrap" && !voiceRef.current ? 800 : step.min;
+      const max = spoken ? Math.max(min, reducedRef.current ? 0 : step.max) : min;
+
+      if (spoken && voiceRef.current) {
+        setSpeaking(agentSpeaking(step));
+        speechDoneRef.current = false;
+        playSoon(gen, step.clip);
       } else {
-        setSpeaking(false);
+        setSpeaking(spoken && agentSpeaking(step));
         speechDoneRef.current = true;
       }
 
-      const ok = await waitStep(gen, min, max);
+      if (step.kind === "approve") {
+        const ok = await holdApprove(gen, min);
+        if (!ok) return;
+        continue;
+      }
+
+      const ok = await hold(gen, min, max, spoken && voiceRef.current);
       if (!ok) return;
     }
     if (genRef.current !== gen) return;
@@ -234,6 +333,9 @@ export function MockCall({ onSeen }: Props) {
     startedRef.current = true;
     voiceRef.current = voice;
     pausedRef.current = false;
+    approvedRef.current = false;
+    setForced(false);
+    setPulsing(false);
     setVoiceOn(voice);
     setPhase("playing");
     setSpeaking(false);
@@ -276,6 +378,8 @@ export function MockCall({ onSeen }: Props) {
   useEffect(() => {
     if (reduced) {
       if (!startedRef.current) {
+        approvedRef.current = true;
+        setForced(true);
         reveal(LAST);
         setPhase("done");
       }
@@ -283,7 +387,7 @@ export function MockCall({ onSeen }: Props) {
       return;
     }
 
-    const node = sectionRef.current;
+    const node = phoneRef.current;
     if (!node || typeof IntersectionObserver === "undefined") {
       onSeenRef.current?.();
       if (!startedRef.current) start(0, false, true);
@@ -297,7 +401,7 @@ export function MockCall({ onSeen }: Props) {
         onSeenRef.current?.();
         if (!startedRef.current) start(0, false, true);
       },
-      { threshold: 0.28 },
+      { threshold: 0.35 },
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -305,8 +409,35 @@ export function MockCall({ onSeen }: Props) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduced]);
 
+  useEffect(() => {
+    if (stepIndex !== MESSENGER || reduced) return;
+    setPulsing(true);
+    const id = window.setTimeout(() => setPulsing(false), 760);
+    return () => window.clearTimeout(id);
+  }, [stepIndex, reduced]);
+
+  useEffect(() => {
+    const pipe = pipeRef.current;
+    const fill = fillRef.current;
+    const root = pipelineRef.current;
+    if (!pipe || !fill || !root) return;
+    const paint = () => {
+      const stages = [...root.querySelectorAll(".stage")];
+      const last = stages[stages.length - 1];
+      if (!last) {
+        fill.style.height = "0px";
+        return;
+      }
+      const top = pipe.getBoundingClientRect().top;
+      const target = last.getBoundingClientRect().top + 22;
+      fill.style.height = `${Math.max(0, target - top)}px`;
+    };
+    const frame = window.requestAnimationFrame(paint);
+    return () => window.cancelAnimationFrame(frame);
+  }, [stepIndex, forced]);
+
   const onPlay = () => {
-    if (phase === "playing" && voiceRef.current) {
+    if (phase === "playing") {
       pausedRef.current = true;
       setPhase("paused");
       setSpeaking(false);
@@ -315,12 +446,10 @@ export function MockCall({ onSeen }: Props) {
     }
     if (phase === "paused") {
       pausedRef.current = false;
-      voiceRef.current = true;
-      setVoiceOn(true);
       setPhase("playing");
       const step = STEPS[stepRef.current];
-      if ((step?.type === "agent" || step?.type === "customer") && !speechDoneRef.current) {
-        setSpeaking(step.type === "agent");
+      if (step && isSpoken(step) && !speechDoneRef.current && voiceRef.current) {
+        setSpeaking(agentSpeaking(step));
         if (clipIsOpen()) {
           resumeClip(() => {
             speechDoneRef.current = true;
@@ -354,78 +483,71 @@ export function MockCall({ onSeen }: Props) {
   };
 
   const onReplay = () => {
+    if (reducedRef.current) {
+      genRef.current += 1;
+      haltClip();
+      voiceRef.current = false;
+      pausedRef.current = false;
+      approvedRef.current = true;
+      setVoiceOn(false);
+      setSpeaking(false);
+      setForced(true);
+      setPulsing(false);
+      reveal(LAST);
+      setPhase("done");
+      return;
+    }
     start(0, voiceRef.current, true);
   };
 
-  const lines = STEPS.filter(
-    (step): step is AgentStep | CustomerStep =>
-      (step.type === "agent" || step.type === "customer") && STEPS.indexOf(step) <= stepIndex,
-  );
-  const quotePhase =
-    stepIndex >= 5 ? "approved" : stepIndex >= 4 ? "sent" : stepIndex >= 3 ? "estimate" : null;
-  const showSms = stepIndex >= 7;
-  const playLabel = phase === "playing" && voiceOn ? "Pause" : "Play live call";
-  const live = phase === "playing" || phase === "paused" || phase === "done";
+  const onApprove = () => {
+    if (stepRef.current < OWNER || approvedRef.current) return;
+    approvedRef.current = true;
+    setForced(true);
+  };
+
+  const lines = STEPS.filter((step, index): step is LineStep => step.kind === "line" && index <= stepIndex);
+  const itemCount = STEPS.filter((step, index) => step.kind === "item" && index <= stepIndex).length;
+  const showQuote = stepIndex >= INTAKE;
+  const showTotal = stepIndex >= TOTAL;
+  const showOwner = stepIndex >= OWNER;
+  const showApproved = forced || stepIndex >= APPROVED;
+  const showMessenger = stepIndex >= MESSENGER;
+  const showDelivered = stepIndex >= DELIVERED;
+  const playLabel = phase === "playing" ? "Pause" : "Play live call";
 
   return (
-    <section
-      ref={sectionRef}
-      id="live-call"
-      className="live-call"
-      aria-labelledby="live-call-heading"
-      data-testid="mock-call"
-      data-call-phase={phase}
-    >
+    <section id="live-call" className="live-call" aria-labelledby="live-call-heading" data-testid="mock-call" data-call-phase={phase}>
       <h2 id="live-call-heading" className="sr-only">
         Live FaceTime AI visual intake call
       </h2>
-      <div className="phone" data-testid="phone">
+      <div className="phone" ref={phoneRef} data-testid="phone">
         <div className="call-head">
-          <span className={live ? "live-dot is-live" : "live-dot"} data-testid="call-dot" />
-          <p className="call-name">NOBLEZU AI</p>
+          <p className="ft-badge" data-testid="facetime-badge">
+            <FaceTimeIcon />
+            FaceTime
+          </p>
           <p className="call-timer" data-testid="call-timer">
             {formatClock(seconds)}
           </p>
         </div>
-        <div className="finder" aria-hidden="true">
-          <span className="br br-tl" />
-          <span className="br br-tr" />
-          <span className="br br-bl" />
-          <span className="br br-br" />
-          <p className="finder-label">VISUAL INTAKE · LIVE</p>
-          <div className={speaking ? "wave is-speaking" : "wave"} data-testid="call-wave" data-speaking={speaking}>
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
-            <span />
+        <div className="call-identity">
+          <div className={speaking ? "avatar is-speaking" : "avatar"} data-testid="call-avatar" data-speaking={speaking}>
+            <span>N</span>
           </div>
+          <p className="call-name">Noblezu AI</p>
         </div>
         <div className="transcript" aria-live="polite" data-testid="call-transcript">
           {lines.map((line) => (
-            <div key={line.id} className="call-line" data-testid={`call-line-${line.id}`}>
-              <p className="line-role">{line.type === "agent" ? "Noblezu AI Agent" : "Customer"}</p>
-              <p className={line.type === "agent" ? "line-text" : "line-text is-customer"}>{line.text}</p>
+            <div
+              key={line.id}
+              className={line.who === "agent" ? "bubble is-agent" : "bubble is-customer"}
+              data-testid={`call-line-${line.id}`}
+            >
+              <p className="bubble-role">{line.who === "agent" ? "Noblezu AI" : "Customer"}</p>
+              <p className="bubble-text">{line.text}</p>
             </div>
           ))}
-          {quotePhase ? (
-            <div className="quote-card" data-testid="call-quote" data-quote-phase={quotePhase}>
-              <p className="line-role">Estimate</p>
-              <p className="quote-title">Capacitor & Fan Motor Service — $485 to $620</p>
-              {quotePhase !== "estimate" ? <p className="quote-status">Sent to Owner</p> : null}
-              {quotePhase === "approved" ? <p className="quote-status is-approved">Owner Approved ✓</p> : null}
-            </div>
-          ) : null}
-          {showSms ? (
-            <div className="sms" data-testid="call-sms">
-              <p className="line-role">Text · Lead Messenger</p>
-              <p className="line-text">
-                Capacitor & Fan Motor Service — $485 to $620. Approved. Reply to book a time.
-              </p>
-            </div>
-          ) : null}
         </div>
         <div className="call-controls">
           <button type="button" data-testid="call-play" onClick={onPlay}>
@@ -440,12 +562,75 @@ export function MockCall({ onSeen }: Props) {
           >
             {voiceOn ? "Mute" : "Voice on"}
           </button>
-          {phase === "done" ? (
-            <button type="button" data-testid="call-replay" onClick={onReplay}>
-              Replay
-            </button>
+          <button type="button" data-testid="call-replay" onClick={onReplay}>
+            Replay
+          </button>
+        </div>
+      </div>
+
+      <div className="pipeline" ref={pipelineRef} data-testid="pipeline">
+        <div className="pipeline-track">
+          <div className={pulsing ? "pipe is-pulsing" : "pipe"} ref={pipeRef} aria-hidden="true">
+            <span className="pipe-fill" ref={fillRef} />
+            <span className="pipe-pulse" />
+          </div>
+          {showQuote ? (
+            <article className="stage" data-testid="quote-stage" aria-labelledby="quote-heading">
+              <p className="stage-kicker">AI Quoting Agent</p>
+              <h3 id="quote-heading">Reading the intake</h3>
+              <p className="signals">Frosted suction line · Fan motor seized</p>
+              <ul className="quote-items">
+                {ITEMS.slice(0, itemCount).map(([name, price]) => (
+                  <li key={name} className="quote-item">
+                    <span>{name}</span>
+                    <span>{price}</span>
+                  </li>
+                ))}
+              </ul>
+              {showTotal ? (
+                <div className="estimate" data-testid="estimate">
+                  <p className="estimate-name">Capacitor & Fan Motor Service</p>
+                  <p className="estimate-price">$485 – $620</p>
+                </div>
+              ) : null}
+            </article>
+          ) : null}
+          {showOwner ? (
+            <article className="stage" data-testid="owner-stage" aria-labelledby="owner-heading">
+              <p className="stage-kicker">Owner Approval</p>
+              <h3 id="owner-heading">Capacitor & Fan Motor Service</h3>
+              <p className="estimate-price estimate-price-sm">$485 – $620</p>
+              {showApproved ? (
+                <p className="approved" data-testid="owner-approved">
+                  <CheckIcon />
+                  Owner Approved ✓
+                </p>
+              ) : (
+                <>
+                  <p className="stage-status">Sent to Owner · Approval Required</p>
+                  <button type="button" className="approve" data-testid="approve-quote" onClick={onApprove}>
+                    Approve & Send Quote
+                  </button>
+                </>
+              )}
+            </article>
+          ) : null}
+          {showMessenger ? (
+            <article className="stage" data-testid="messenger-stage" aria-labelledby="messenger-heading">
+              <p className="stage-kicker">Lead Messenger</p>
+              <h3 id="messenger-heading">Quote sent to the customer</h3>
+              <p className="message" data-testid="call-sms">
+                Capacitor & Fan Motor Service — $485 to $620. Approved. Reply to book a time.
+              </p>
+              <p className={showDelivered ? "receipt is-in" : "receipt"} data-testid="delivery-receipt">
+                {showDelivered ? "Sent · Delivered" : "Sent"}
+              </p>
+            </article>
           ) : null}
         </div>
+        <button type="button" className="replay-process" data-testid="replay-process" onClick={onReplay}>
+          Replay full process
+        </button>
       </div>
     </section>
   );
