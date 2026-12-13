@@ -60,15 +60,15 @@ const ITEMS = [
 
 const STEPS: readonly Step[] = [
   ...LINES,
-  { kind: "intake", min: 620 },
-  { kind: "item", min: 460 },
-  { kind: "item", min: 460 },
-  { kind: "item", min: 460 },
-  { kind: "total", min: 680 },
-  { kind: "owner", min: 520 },
-  { kind: "approve", min: 1700 },
-  { kind: "approved", min: 860 },
-  { kind: "messenger", min: 420 },
+  { kind: "intake", min: 520 },
+  { kind: "item", min: 480 },
+  { kind: "item", min: 480 },
+  { kind: "item", min: 480 },
+  { kind: "total", min: 3400 },
+  { kind: "owner", min: 380 },
+  { kind: "approve", min: 3200 },
+  { kind: "approved", min: 1800 },
+  { kind: "messenger", min: 360 },
   {
     kind: "wrap",
     id: "agent-3",
@@ -213,8 +213,6 @@ export function MockCall({ onSeen }: Props) {
   const reduced = useReducedMotion();
   const phoneRef = useRef<HTMLDivElement>(null);
   const pipelineRef = useRef<HTMLDivElement>(null);
-  const pipeRef = useRef<HTMLDivElement>(null);
-  const fillRef = useRef<HTMLSpanElement>(null);
   const reducedRef = useRef(reduced);
   const voiceRef = useRef(false);
   const pausedRef = useRef(false);
@@ -263,10 +261,10 @@ export function MockCall({ onSeen }: Props) {
         await delay(40);
         continue;
       }
-      const node = pipelineRef.current;
+      const node = pipelineRef.current ?? phoneRef.current;
       if (node) {
         const rect = node.getBoundingClientRect();
-        if (rect.top < window.innerHeight * 0.78 && rect.bottom > window.innerHeight * 0.18) return true;
+        if (rect.bottom > 72 && rect.top < window.innerHeight - 72) return true;
       }
       await delay(40);
     }
@@ -449,26 +447,6 @@ export function MockCall({ onSeen }: Props) {
     const id = window.setTimeout(() => setPulsing(false), 760);
     return () => window.clearTimeout(id);
   }, [stepIndex, reduced]);
-
-  useEffect(() => {
-    const pipe = pipeRef.current;
-    const fill = fillRef.current;
-    const root = pipelineRef.current;
-    if (!pipe || !fill || !root) return;
-    const paint = () => {
-      const stages = [...root.querySelectorAll(".stage")];
-      const last = stages[stages.length - 1];
-      if (!last) {
-        fill.style.height = "0px";
-        return;
-      }
-      const top = pipe.getBoundingClientRect().top;
-      const target = last.getBoundingClientRect().top + 22;
-      fill.style.height = `${Math.max(0, target - top)}px`;
-    };
-    const frame = window.requestAnimationFrame(paint);
-    return () => window.cancelAnimationFrame(frame);
-  }, [stepIndex, forced]);
 
   const onPlay = () => {
     if (phase === "playing") {
@@ -660,10 +638,12 @@ export function MockCall({ onSeen }: Props) {
   const showApproved = forced || stepIndex >= APPROVED;
   const showMessenger = stepIndex >= MESSENGER;
   const showDelivered = stepIndex >= DELIVERED;
-  const playLabel = phase === "playing" ? "Pause" : "Play live call";
+  const playLabel = phase === "playing" ? "Pause" : "Play";
   const cursor = lineCursor(stepIndex);
   const canBack = cursor > 0;
   const canForward = cursor <= LAST_LINE;
+  const caption = lines[lines.length - 1];
+  const card = showMessenger ? "booking" : showOwner ? "approval" : showQuote ? "estimate" : caption ? "caption" : "idle";
 
   return (
     <div id="live-call" className="live-call" role="region" aria-labelledby="live-call-heading" data-testid="mock-call" data-call-phase={phase}>
@@ -671,141 +651,155 @@ export function MockCall({ onSeen }: Props) {
         Live FaceTime AI visual intake call
       </h2>
       <div className="phone" ref={phoneRef} data-testid="phone">
-        <img className="phone-feed" src="/assets/frozen-ac-condenser.jpg" alt="" />
-        <div className="phone-scrim" aria-hidden="true" />
-        <div className="reticle" aria-hidden="true" />
-        <div className="call-head">
-          <p className="ft-badge" data-testid="facetime-badge">
-            <FaceTimeIcon />
-            FaceTime
-          </p>
-          <p className="call-timer" data-testid="call-timer">
-            {formatClock(seconds)}
-          </p>
-        </div>
-        <div className="call-identity">
-          <div className={speaking ? "avatar is-speaking" : "avatar"} data-testid="call-avatar" data-speaking={speaking}>
-            <span>J</span>
-          </div>
-          <p className="call-name">Jet AI</p>
-        </div>
-        <div className="transcript" aria-live="polite" data-testid="call-transcript">
-          {lines.map((line) => (
-            <div
-              key={line.id}
-              className={line.who === "agent" ? "bubble is-agent" : "bubble is-customer"}
-              data-testid={`call-line-${line.id}`}
-            >
-              <p className="bubble-role">{line.who === "agent" ? "Jet AI" : "Customer"}</p>
-              <p className="bubble-text">{line.text}</p>
+        <div className="phone-screen" ref={pipelineRef} data-testid="pipeline" data-call-card={card}>
+          <img className="phone-feed" src="/assets/frozen-ac-condenser.jpg" alt="" />
+          <div className="phone-scrim" aria-hidden="true" />
+          <div className="reticle" aria-hidden="true" />
+          <div className="call-head">
+            <div className={speaking ? "avatar is-speaking" : "avatar"} data-testid="call-avatar" data-speaking={speaking}>
+              <span>J</span>
             </div>
-          ))}
-        </div>
-        <div className="call-controls">
-          <button type="button" data-testid="call-play" onClick={onPlay}>
-            {playLabel}
-          </button>
-          <button
-            type="button"
-            data-testid="call-voice"
-            aria-pressed={voiceOn}
-            aria-label={voiceOn ? "Mute" : "Listen with voice"}
-            onClick={onVoice}
-          >
-            {voiceOn ? "Mute" : "Voice on"}
-          </button>
-          <button type="button" data-testid="call-replay" onClick={onReplay}>
-            Replay
-          </button>
-          <div className="call-steps">
-            <button
-              type="button"
-              className="call-step"
-              data-testid="call-prev"
-              aria-label="Previous line"
-              disabled={!canBack}
-              onClick={onBack}
-            >
-              <span aria-hidden="true">←</span>
-            </button>
-            <button
-              type="button"
-              className="call-step"
-              data-testid="call-next"
-              aria-label="Next line"
-              disabled={!canForward}
-              onClick={onForward}
-            >
-              <span aria-hidden="true">→</span>
-            </button>
+            <div className="call-id">
+              <p className="ft-badge" data-testid="facetime-badge">
+                <FaceTimeIcon />
+                FaceTime
+              </p>
+              <p className="call-name">Jet AI</p>
+            </div>
+            <p className="call-timer" data-testid="call-timer">
+              {formatClock(seconds)}
+            </p>
           </div>
-        </div>
-      </div>
-
-      <div className="pipeline" ref={pipelineRef} data-testid="pipeline">
-        <div className="pipeline-track">
-          <div className={pulsing ? "pipe is-pulsing" : "pipe"} ref={pipeRef} aria-hidden="true">
-            <span className="pipe-fill" ref={fillRef} />
-            <span className="pipe-pulse" />
+          <div className="call-transcript sr-only" aria-live="polite" data-testid="call-transcript">
+            {lines.map((line) => (
+              <div
+                key={line.id}
+                className={line.who === "agent" ? "bubble is-agent" : "bubble is-customer"}
+                data-testid={`call-line-${line.id}`}
+              >
+                <p className="bubble-role">{line.who === "agent" ? "Jet AI" : "Customer"}</p>
+                <p className="bubble-text">{line.text}</p>
+              </div>
+            ))}
           </div>
-          {showQuote ? (
-            <article className="stage" data-testid="quote-stage" aria-labelledby="quote-heading">
-              <p className="stage-kicker">Free estimate</p>
-              <h3 id="quote-heading">A free estimate, not a final quote</h3>
-              <p className="signals">Frosted suction line · Fan motor seized</p>
-              <ul className="quote-items">
-                {ITEMS.slice(0, itemCount).map(([name, price]) => (
-                  <li key={name} className="quote-item">
-                    <span>{name}</span>
-                    <span>{price}</span>
-                  </li>
-                ))}
-              </ul>
-              {showTotal ? (
-                <div className="estimate" data-testid="estimate">
-                  <p className="estimate-name">Free estimate · Capacitor & fan motor</p>
-                  <p className="estimate-price">$485 – $620</p>
-                  <p className="stage-status">The homeowner waits here. This is not the official quote yet.</p>
-                </div>
-              ) : null}
-            </article>
-          ) : null}
-          {showOwner ? (
-            <article className="stage" data-testid="owner-stage" aria-labelledby="owner-heading">
-              <p className="stage-kicker">Owner approval</p>
-              <h3 id="owner-heading">Official quote, from the desk</h3>
-              <p className="estimate-price estimate-price-sm">$485 – $620</p>
-              {showApproved ? (
-                <p className="approved" data-testid="owner-approved">
-                  <CheckIcon />
-                  Owner approved the official quote
+          <div className="call-overlay">
+            {card === "caption" && caption ? (
+              <p className="call-caption" data-testid="call-caption">
+                <span>{caption.who === "agent" ? "Jet AI" : "Customer"}</span>
+                {caption.text}
+              </p>
+            ) : null}
+            {card === "estimate" ? (
+              <article className="stage stage-estimate" data-testid="quote-stage" aria-labelledby="quote-heading">
+                <p className="stage-kicker">AI Agent</p>
+                <p className="estimate-badge">Free Estimate</p>
+                <h3 id="quote-heading">{showTotal ? "Itemized pricing" : "Pricing the job"}</h3>
+                <p className="signals">Frosted suction line · Fan motor seized</p>
+                <ul className="quote-items">
+                  {ITEMS.slice(0, itemCount).map(([name, price]) => (
+                    <li key={name} className="quote-item">
+                      <span>{name}</span>
+                      <span>{price}</span>
+                    </li>
+                  ))}
+                </ul>
+                {showTotal ? (
+                  <div className="estimate" data-testid="estimate">
+                    <p className="estimate-name">Free estimate · Capacitor & fan motor</p>
+                    <p className="estimate-price">$485 – $620</p>
+                    <p className="stage-status">Free estimate. The owner still approves the official quote.</p>
+                  </div>
+                ) : (
+                  <p className="stage-status">Pricing the job live from the intake.</p>
+                )}
+              </article>
+            ) : null}
+            {card === "approval" ? (
+              <article className="stage stage-approval" data-testid="owner-stage" aria-labelledby="owner-heading">
+                <p className="stage-kicker">Owner desk</p>
+                <h3 id="owner-heading">{showApproved ? "Approved" : "Waiting for owner approval"}</h3>
+                <p className="estimate-name">Free estimate · Capacitor & fan motor</p>
+                <p className="estimate-price estimate-price-sm">$485 – $620</p>
+                {showApproved ? (
+                  <p className="approved" data-testid="owner-approved">
+                    <CheckIcon />
+                    Owner approved the official quote
+                  </p>
+                ) : (
+                  <>
+                    <p className="stage-status">Approving · waiting on the owner’s desk</p>
+                    <div className="approve-meter" aria-hidden="true">
+                      <span />
+                    </div>
+                    <button type="button" className="approve" data-testid="approve-quote" onClick={onApprove}>
+                      Approve official quote
+                    </button>
+                  </>
+                )}
+              </article>
+            ) : null}
+            {card === "booking" ? (
+              <article
+                className={pulsing ? "stage stage-booking is-live" : "stage stage-booking"}
+                data-testid="messenger-stage"
+                aria-labelledby="messenger-heading"
+              >
+                <p className="stage-kicker">Official approved quote</p>
+                <h3 id="messenger-heading">Quote & booking link sent</h3>
+                <p className="estimate-price estimate-price-sm">$485 – $620</p>
+                <p className="message" data-testid="call-sms">
+                  Official quote approved — $485 to $620. Booking link sent straight to the homeowner’s phone.
                 </p>
-              ) : (
-                <>
-                  <p className="stage-status">The homeowner waits while the owner reviews and approves the official quote.</p>
-                  <button type="button" className="approve" data-testid="approve-quote" onClick={onApprove}>
-                    Approve official quote
-                  </button>
-                </>
-              )}
-            </article>
-          ) : null}
-          {showMessenger ? (
-            <article className="stage" data-testid="messenger-stage" aria-labelledby="messenger-heading">
-              <p className="stage-kicker">Text to the homeowner</p>
-              <h3 id="messenger-heading">Official quote texted</h3>
-              <p className="message" data-testid="call-sms">
-                Official quote approved — $485 to $620. Booking link sent straight to the homeowner’s phone.
-              </p>
-              <p className={showDelivered ? "receipt is-in" : "receipt"} data-testid="delivery-receipt">
-                {showDelivered ? "Texted · Delivered" : "Texting the quote"}
-              </p>
-            </article>
-          ) : null}
+                <p className="booking-link">Booking link · on their phone</p>
+                <p className={showDelivered ? "receipt is-in" : "receipt"} data-testid="delivery-receipt">
+                  {showDelivered ? "Texted · Delivered" : "Texting the quote"}
+                </p>
+              </article>
+            ) : null}
+          </div>
+          <div className="call-controls call-dock">
+            <button type="button" data-testid="call-play" aria-label={phase === "playing" ? "Pause" : "Play live call"} onClick={onPlay}>
+              {playLabel}
+            </button>
+            <button
+              type="button"
+              data-testid="call-voice"
+              aria-pressed={voiceOn}
+              aria-label={voiceOn ? "Mute" : "Listen with voice"}
+              onClick={onVoice}
+            >
+              {voiceOn ? "Mute" : "Voice"}
+            </button>
+            <button type="button" data-testid="call-replay" onClick={onReplay}>
+              Replay
+            </button>
+            <button type="button" className="sr-only" data-testid="replay-process" tabIndex={-1} onClick={onReplay}>
+              Replay full process
+            </button>
+            <div className="call-steps">
+              <button
+                type="button"
+                className="call-step"
+                data-testid="call-prev"
+                aria-label="Previous line"
+                disabled={!canBack}
+                onClick={onBack}
+              >
+                <span aria-hidden="true">←</span>
+              </button>
+              <button
+                type="button"
+                className="call-step"
+                data-testid="call-next"
+                aria-label="Next line"
+                disabled={!canForward}
+                onClick={onForward}
+              >
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+          </div>
         </div>
-        <button type="button" className="replay-process" data-testid="replay-process" onClick={onReplay}>
-          Replay full process
-        </button>
       </div>
     </div>
   );

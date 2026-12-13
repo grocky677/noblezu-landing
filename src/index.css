@@ -2130,6 +2130,7 @@ mark {
   .receipt,
   .check path,
   .avatar::after,
+  .approve-meter span,
   .live-dot,
   .wave span,
   .ask-panel,
@@ -2413,6 +2414,8 @@ h3,
 }
 
 .showcase-section {
+  box-sizing: border-box;
+  min-height: 100svh;
   padding: 6.5rem 0 3.6rem;
 }
 
@@ -2733,11 +2736,21 @@ h3,
 
 .phone {
   position: relative;
-  overflow: hidden;
-  background: #16181d;
+  width: min(100%, 420px);
+  margin-inline: auto;
+  padding: 0.62rem;
+  overflow: visible;
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.5);
+  border-radius: 2.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 32%, rgba(0, 0, 0, 0.2)),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.28) 0 1px, rgba(72, 76, 84, 0.16) 1px 3px),
+    linear-gradient(155deg, #f5f7f8 0%, #b4bac4 26%, #8b919b 48%, #e4e7ec 64%, #9aa1ab 84%, #dfe3e8 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(28, 30, 34, 0.38),
+    0 28px 60px rgba(0, 0, 0, 0.48);
 }
 
 .phone-feed {
@@ -2757,14 +2770,31 @@ h3,
   pointer-events: none;
 }
 
-.phone > .reticle {
-  z-index: 2;
-  inset: 14px;
+.phone-screen {
+  position: relative;
+  height: min(68svh, 640px);
+  min-height: 500px;
+  overflow: hidden;
+  border-radius: 1.78rem;
+  background: #101114;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.06);
+  container-type: size;
+  --call-head: 4.15rem;
+  --call-dock: 4.85rem;
 }
 
-.phone > :not(.phone-feed):not(.phone-scrim):not(.reticle) {
-  position: relative;
-  z-index: 3;
+.phone-screen > .reticle {
+  z-index: 2;
+  inset: 12px;
+}
+
+.phone-screen > .call-head,
+.phone-screen > .call-overlay,
+.phone-screen > .call-dock {
+  position: absolute;
+  z-index: 4;
 }
 
 .archive {
@@ -3617,4 +3647,275 @@ h3,
 
 .owner-login-back:hover {
   color: #ffffff;
+}
+
+.phone-screen > .call-head {
+  top: 0.7rem;
+  left: 0.75rem;
+  right: 0.75rem;
+  gap: 0.65rem;
+  min-height: 0;
+}
+
+.phone .call-id {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.28rem;
+  min-width: 0;
+}
+
+.phone .avatar {
+  width: 2.45rem;
+  height: 2.45rem;
+  flex: 0 0 auto;
+  font-size: 1rem;
+  background: rgba(16, 17, 19, 0.45);
+  backdrop-filter: blur(10px);
+}
+
+.phone .call-name {
+  font-size: 0.92rem;
+}
+
+.phone-screen > .call-dock {
+  left: 0.6rem;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 5;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28rem;
+  margin: 0;
+  padding: 0.32rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(16, 17, 19, 0.42));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 10px 28px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(18px) saturate(1.35);
+}
+
+.phone .call-dock button,
+.phone .call-controls button.call-step {
+  min-height: 40px;
+  padding: 0.3rem 0.62rem;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.phone .call-controls button.call-step {
+  width: 2.35rem;
+  padding: 0;
+}
+
+.phone-screen > .call-overlay {
+  left: 0.7rem;
+  right: 0.7rem;
+  top: var(--call-head);
+  bottom: var(--call-dock);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.call-caption,
+.phone .stage {
+  pointer-events: auto;
+}
+
+.call-caption {
+  align-self: center;
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.48rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(244, 246, 248, 0.24), rgba(16, 17, 19, 0.46));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  color: #fff;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  text-align: center;
+  backdrop-filter: blur(16px) saturate(1.35);
+}
+
+.call-caption span {
+  display: block;
+  margin-bottom: 0.12rem;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.phone .stage {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 1.15rem;
+  padding: 0.85rem 0.9rem 0.9rem;
+  color: #fff;
+  background: linear-gradient(180deg, rgba(244, 246, 248, 0.26), rgba(14, 15, 18, 0.62));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 16px 36px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(20px) saturate(1.4);
+  animation: rise 520ms var(--ease);
+}
+
+.phone .stage::before {
+  display: none;
+}
+
+.phone .stage-kicker {
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.phone .stage h3 {
+  font-size: 1.22rem;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.phone .signals,
+.phone .stage-status,
+.phone .message,
+.phone .estimate-name,
+.phone .booking-link {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.phone .estimate-badge {
+  display: inline-flex;
+  width: max-content;
+  margin: 0.45rem 0 0;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 0.66rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.phone .quote-items {
+  gap: 0;
+  margin-top: 0.7rem;
+}
+
+.phone .quote-item {
+  padding: 0.32rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.84rem;
+}
+
+.phone .quote-item span:last-child {
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.phone .estimate {
+  margin-top: 0.65rem;
+  padding-top: 0.6rem;
+  border-top: 0;
+}
+
+.phone .estimate-price,
+.phone .estimate-price-sm {
+  color: #fff;
+  font-size: 1.65rem;
+}
+
+.phone .estimate-price-sm {
+  margin-top: 0.15rem;
+  font-size: 1.45rem;
+}
+
+.phone .approve {
+  background: #fff;
+  color: #101113;
+}
+
+.phone .approved {
+  color: #fff;
+}
+
+.phone .approve-meter {
+  height: 3px;
+  margin-top: 0.7rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.phone .approve-meter span {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: #fff;
+  animation: approve-scan 1.35s ease-in-out infinite;
+}
+
+.phone .booking-link {
+  margin-top: 0.55rem;
+  font-weight: 650;
+}
+
+.phone .receipt,
+.phone .receipt.is-in {
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.phone .stage.is-live {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.28),
+    0 16px 36px rgba(0, 0, 0, 0.32);
+}
+
+@keyframes approve-scan {
+  0% { transform: translateX(-130%); }
+  100% { transform: translateX(280%); }
+}
+
+@media (max-width: 420px) {
+  .phone-screen {
+    --call-head: 4rem;
+    --call-dock: 4.7rem;
+    min-height: 468px;
+    height: min(62svh, 560px);
+  }
+
+  .phone .call-dock button,
+  .phone .call-controls button.call-step {
+    padding-inline: 0.48rem;
+    font-size: 0.68rem;
+  }
+
+  .phone .stage h3 {
+    font-size: 1.08rem;
+  }
+
+  .phone .estimate-price,
+  .phone .estimate-price-sm {
+    font-size: 1.4rem;
+  }
 }
