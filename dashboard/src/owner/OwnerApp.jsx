@@ -1,27 +1,33 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { clearOwnerSession } from '../auth'
+import { clearOwnerSession, readOwnerSession } from '../auth'
 import {
   TRADES,
+  adoptRemoteStatus,
   approveSubmission,
   cleanNarrative,
   clearSubmissions,
+  completeSubmission,
   fetchRemoteEstimates,
   getSubmissionsSnapshot,
   holdSubmission,
   loadProfile,
   money,
   quoteTotal,
+  reopenSubmission,
   saveProfile,
   subscribeSubmissions,
 } from '../../../src/liveIntake.ts'
+import OwnerAgent from './OwnerAgent'
 import './owner.css'
 
 const NAV = [
   { id: 'overview', label: 'Overview' },
   { id: 'reviews', label: 'Reviews & Quotes' },
+  { id: 'recordings', label: 'Recordings' },
   { id: 'clients', label: 'Clients' },
   { id: 'messages', label: 'Messages' },
   { id: 'calendar', label: 'Calendar' },
+  { id: 'agent', label: 'AI Agent' },
   { id: 'settings', label: 'Settings' },
 ]
 
@@ -82,16 +88,168 @@ function shopName(profile, submission) {
   return submission?.businessName || profile.businessName || 'Your shop'
 }
 
+function isFinished(status) {
+  return status === 'completed' || status === 'finished'
+}
+
 function statusLabel(status) {
   if (status === 'approved') return 'Approved'
   if (status === 'hold') return 'Needs info'
+  if (isFinished(status)) return 'Finished'
   return 'Pending approval'
 }
 
 function statusClass(status) {
   if (status === 'approved') return 'is-approved'
   if (status === 'hold') return 'is-hold'
+  if (isFinished(status)) return 'is-finished'
   return 'is-pending'
+}
+
+function channelBadge(kind, channel) {
+  const status = String(channel?.status || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[_-]+/g, ' ')
+  const to = String(channel?.to || '').trim()
+  const failed = status.includes('fail') || status.includes('error') || Boolean(channel?.error)
+  const sent = status.includes('sent') || status === 'ok' || status === 'success' || status === 'delivered'
+  const missing =
+    !to ||
+    status.includes('no email') ||
+    status.includes('no phone') ||
+    status.includes('missing') ||
+    status === 'none' ||
+    status === 'no'
+  if (failed) return 'Failed'
+  if (sent) return kind === 'email' ? 'Email Sent' : 'SMS Sent'
+  if (missing) return kind === 'email' ? 'No Email' : 'No Phone'
+  return kind === 'email' ? 'Email Ready (Provider Not Configured)' : 'SMS Ready (Provider Not Configured)'
+}
+
+function approvalBanner(name, result) {
+  if (!result) {
+    return `Quote approved for ${name}. Email and SMS status will appear in Messages when the server confirms delivery.`
+  }
+  const email = channelBadge('email', result.email)
+  const sms = channelBadge('sms', result.sms)
+  const emailTo = result.email?.to ? ` to ${result.email.to}` : ''
+  const smsTo = result.sms?.to ? ` to ${result.sms.to}` : ''
+  return `Quote approved for ${name}. Email: ${email}${emailTo}. SMS: ${sms}${smsTo}.`
+}
+
+function fileSlug(value) {
+  const slug = String(value || 'job')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+  return slug || 'job'
+}
+
+function downloadText(filename, text) {
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  URL.revokeObjectURL(url)
+}
+
+function jobBrief(submission, profile) {
+  const overview = submission.overview
+  const lines = (submission.lines || []).map((line) => `- ${line.label}: ${money(line.price)}${line.detail ? ` (${line.detail})` : ''}`)
+  return [
+    'Job brief',
+    `Customer: ${submission.name}`,
+    `Business: ${submission.businessName || profile?.businessName || ''}`,
+    `Phone: ${submission.phone || ''}`,
+    `Email: ${submission.email || ''}`,
+    `Address: ${submission.address || ''}`,
+    `Equipment: ${submission.equipment || ''}`,
+    `Trade: ${submission.trade || ''}`,
+    `Status: ${statusLabel(submission.status)}`,
+    `Submitted: ${whenLabel(submission.createdAt)}`,
+    submission.completedAt ? `Completed: ${whenLabel(submission.completedAt)}` : '',
+    `Amount: ${money(quoteTotal(submission))}`,
+    '',
+    'Overview',
+    overview?.headline || leadSummary(submission),
+    overview?.problemSummary || '',
+    ...(overview?.affectedAreas?.length ? [`Affected areas: ${overview.affectedAreas.join(', ')}`] : []),
+    ...(overview?.keyFindings?.length ? ['Key findings:', ...overview.keyFindings.map((finding) => `- ${finding}`)] : []),
+    overview?.recommendedAction ? `Recommended next step: ${overview.recommendedAction}` : '',
+    '',
+    'Scope',
+    ...(submission.scope?.length ? submission.scope.map((step, index) => `${index + 1}. ${step}`) : ['No scope notes saved.']),
+    '',
+    'Estimate',
+    ...(lines.length ? lines : ['No line items saved.']),
+    `Total: ${money(quoteTotal(submission))}`,
+    submission.note ? `Note: ${submission.note}` : '',
+  ]
+    .filter((line) => line !== '')
+    .join('\n')
+}
+
+function matchesQuery(submission, query) {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return true
+  const haystack = [submission.name, submission.equipment, submission.issue, submission.trade, submission.overview?.headline, submission.summary]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+  return haystack.includes(needle)
+}
+
+function activityOf(item) {
+  return Math.max(
+    Date.parse(item?.updatedAt) || 0,
+    Date.parse(item?.reopenedAt) || 0,
+    Date.parse(item?.completedAt) || 0,
+    Date.parse(item?.approvedAt) || 0,
+  )
+}
+
+function mergeNotifications(left, right) {
+  const list = []
+  const seen = new Set()
+  for (const item of [...(left || []), ...(right || [])]) {
+    if (!item) continue
+    const key = item.id || `${item.at}|${item.event}|${item.message}|${item.email?.to}|${item.sms?.to}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    list.push(item)
+  }
+  return list.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
+}
+
+function mergeLead(localItem, remoteItem) {
+  let primary = activityOf(remoteItem) > activityOf(localItem) ? remoteItem : localItem
+  if (remoteItem.status === 'completed' && localItem.status !== 'completed' && activityOf(remoteItem) >= activityOf(localItem)) {
+    primary = remoteItem
+  }
+  if (localItem.status === 'completed' && remoteItem.status !== 'completed' && activityOf(localItem) >= activityOf(remoteItem)) {
+    primary = localItem
+  }
+  const secondary = primary === localItem ? remoteItem : localItem
+  const notifications = mergeNotifications(localItem.notifications, remoteItem.notifications)
+  return {
+    ...secondary,
+    ...primary,
+    media: primary.media && primary.media.kind !== 'none' ? primary.media : secondary.media,
+    videoUrl: primary.videoUrl || secondary.videoUrl,
+    recordingUrl: primary.recordingUrl || secondary.recordingUrl,
+    photos: primary.photos?.length ? primary.photos : secondary.photos,
+    frames: primary.frames?.length ? primary.frames : secondary.frames,
+    chapters: primary.chapters?.length ? primary.chapters : secondary.chapters,
+    overview: primary.overview || secondary.overview,
+    lines: primary.lines?.length ? primary.lines : secondary.lines,
+    scope: primary.scope?.length ? primary.scope : secondary.scope,
+    ...(notifications.length ? { notifications } : {}),
+  }
 }
 
 function leadSummary(submission) {
@@ -212,7 +370,10 @@ function photosFor(estimate) {
 function mergeIntake(local, remote) {
   const byId = new Map()
   for (const item of remote) byId.set(item.id, item)
-  for (const item of local) byId.set(item.id, item)
+  for (const item of local) {
+    const remoteItem = byId.get(item.id)
+    byId.set(item.id, remoteItem ? mergeLead(item, remoteItem) : item)
+  }
   return [...byId.values()].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
 }
 
@@ -227,6 +388,9 @@ export default function OwnerApp() {
   const [openId, setOpenId] = useState(null)
   const [banner, setBanner] = useState('')
   const [profile, setProfile] = useState(loadProfile)
+  const [recordingsFilter, setRecordingsFilter] = useState('all')
+  const session = readOwnerSession()
+  const ownerId = session?.ownerId || 'demo'
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'dark'
@@ -274,10 +438,64 @@ export default function OwnerApp() {
   const titles = {
     overview: 'Overview',
     reviews: 'Reviews & Quotes',
+    recordings: 'Recordings',
     clients: 'Clients',
     messages: 'Messages',
     calendar: 'Calendar',
+    agent: 'AI Agent',
     settings: 'Settings',
+  }
+  const dashboardSnapshot = useMemo(
+    () => ({
+      totalLeads: submissions.length,
+      pendingCount: pending.length,
+      approvedCount: approved.length,
+      completedCount: submissions.filter((item) => isFinished(item.status)).length,
+      totalQuotedValue: submissions.reduce((sum, item) => sum + quoteTotal(item), 0),
+      leads: submissions.slice(0, 40).map((item) => ({
+        id: item.id,
+        customerName: item.name,
+        equipment: item.equipment,
+        trade: item.trade,
+        status: item.status,
+        issue: leadSummary(item).slice(0, 280),
+        total: quoteTotal(item),
+        createdAt: item.createdAt,
+        completedAt: item.completedAt || null,
+      })),
+    }),
+    [submissions, pending.length, approved.length],
+  )
+
+  const finishLead = (submission) => {
+    const saved = completeSubmission(submission.id, submission)
+    if (!saved) return
+    setOpenId(null)
+    setRecordingsFilter('finished')
+    setBanner(`${saved.name} is marked finished. The job and its saved files are in Recordings.`)
+    go('recordings')
+  }
+
+  const reopenLead = (submission) => {
+    const saved = reopenSubmission(submission.id, submission)
+    if (!saved) return
+    setBanner(`${saved.name} moved back to ${statusLabel(saved.status)}.`)
+  }
+
+  const applyAgentActions = async (actions) => {
+    const safe = (Array.isArray(actions) ? actions : []).filter(
+      (action) => action && (action.estimateId || /status|approve|finish|complete|hold|note/i.test(String(action.type || ''))),
+    )
+    if (!safe.length) return false
+    for (const action of safe) {
+      if (typeof action.estimateId === 'string' && typeof action.status === 'string') {
+        const current = submissions.find((item) => item.id === action.estimateId)
+        adoptRemoteStatus(action.estimateId, action.status, current, typeof action.note === 'string' ? action.note : undefined)
+      }
+    }
+    const next = await fetchRemoteEstimates()
+    if (next) setRemoteSubmissions(next)
+    return true
   }
 
   const go = (id) => {
@@ -297,11 +515,22 @@ export default function OwnerApp() {
         </div>
         <nav className="od-nav" aria-label="Dashboard">
           {NAV.map((item) => (
-            <button key={item.id} type="button" aria-current={view === item.id ? 'page' : undefined} onClick={() => go(item.id)} data-testid={item.id === 'reviews' ? 'nav-reviews' : undefined}>
+            <button
+              key={item.id}
+              type="button"
+              aria-current={view === item.id ? 'page' : undefined}
+              onClick={() => go(item.id)}
+              data-testid={item.id === 'reviews' || item.id === 'recordings' || item.id === 'agent' || item.id === 'messages' ? `nav-${item.id}` : undefined}
+            >
               {item.label}
               {item.id === 'reviews' && pending.length > 0 ? (
                 <span className="od-count" data-testid="reviews-badge">
                   {pending.length}
+                </span>
+              ) : null}
+              {item.id === 'recordings' ? (
+                <span className="od-count" data-testid="recordings-badge">
+                  {submissions.length}
                 </span>
               ) : null}
             </button>
@@ -326,8 +555,13 @@ export default function OwnerApp() {
       <main className="od-main">
         <header className="od-top">
           <div>
-            <p className="od-kicker">Live intake</p>
+            <p className="od-kicker">{view === 'agent' ? 'Private owner advisor' : 'Live intake'}</p>
             <h1>{titles[view]}</h1>
+            {view === 'agent' ? (
+              <p className="od-advisor-lock" data-testid="agent-privacy">
+                Private Owner Advisor · Standalone — not connected to your FaceTime or customer agents
+              </p>
+            ) : null}
           </div>
           <p className="od-quiet">{profile.businessName || 'No business name yet'}</p>
         </header>
@@ -339,10 +573,32 @@ export default function OwnerApp() {
         {view === 'overview' ? (
           <Overview submissions={submissions} pending={pending} onReview={setOpenId} />
         ) : null}
-        {view === 'reviews' ? <Reviews submissions={submissions} onReview={setOpenId} /> : null}
+        {view === 'reviews' ? <Reviews submissions={submissions} onReview={setOpenId} onFinish={finishLead} /> : null}
+        {view === 'recordings' ? (
+          <Recordings
+            submissions={submissions}
+            profile={profile}
+            filter={recordingsFilter}
+            onFilter={setRecordingsFilter}
+            onReview={setOpenId}
+            onFinish={finishLead}
+            onReopen={reopenLead}
+            onOpenReviews={() => go('reviews')}
+          />
+        ) : null}
         {view === 'clients' ? <Clients approved={approved} /> : null}
-        {view === 'messages' ? <Messages approved={approved} profile={profile} /> : null}
+        {view === 'messages' ? <Messages submissions={submissions} profile={profile} /> : null}
         {view === 'calendar' ? <Calendar submissions={approved} /> : null}
+        {view === 'agent' ? (
+          <OwnerAgent
+            ownerId={ownerId}
+            token={session?.token || ''}
+            ownerName={profile.ownerName || session?.ownerName || ''}
+            businessName={profile.businessName || ''}
+            snapshot={dashboardSnapshot}
+            onActions={applyAgentActions}
+          />
+        ) : null}
         {view === 'settings' ? (
           <Settings
             profile={profile}
@@ -361,9 +617,9 @@ export default function OwnerApp() {
           key={open.id}
           submission={open}
           onClose={() => setOpenId(null)}
-          onApproved={(saved) => {
+          onApproved={(saved, notificationResult) => {
             setOpenId(null)
-            setBanner(`Quote approved and sent to ${saved.name}.`)
+            setBanner(approvalBanner(saved.name, notificationResult))
             go('overview')
           }}
           onHeld={(saved) => {
@@ -371,6 +627,8 @@ export default function OwnerApp() {
             setBanner(`Quote held for ${saved.name}.`)
             go('overview')
           }}
+          onFinish={() => finishLead(open)}
+          onReopen={() => reopenLead(open)}
         />
       ) : null}
     </div>
@@ -484,26 +742,29 @@ function Lead({ submission, onReview }) {
   )
 }
 
-function Reviews({ submissions, onReview }) {
+function Reviews({ submissions, onReview, onFinish }) {
+  const active = submissions.filter((item) => !isFinished(item.status))
   return (
     <section className="od-card">
       <header>
         <h2>Reviews & Quotes</h2>
       </header>
-      {submissions.length === 0 ? (
+      {active.length === 0 ? (
         <div className="od-empty">
-          <p>No quotes yet. When a homeowner submits the free quote link, the estimate shows up here for your approval.</p>
+          <p>
+            {submissions.length === 0
+              ? 'No quotes yet. When a homeowner submits the free quote link, the estimate shows up here for your approval.'
+              : 'No open quotes. Finished jobs, with their recordings and files, are in Recordings.'}
+          </p>
         </div>
       ) : (
         <div className="od-list">
-          {submissions.map((item) => (
+          {active.map((item) => (
             <article key={item.id} className="od-row">
               <div>
                 <div className="od-row-top">
                   <strong>{item.name}</strong>
-                  <span className={`od-status ${statusClass(item.status)}`}>
-                    {statusLabel(item.status)}
-                  </span>
+                  <span className={`od-status ${statusClass(item.status)}`}>{statusLabel(item.status)}</span>
                 </div>
                 <p>{leadSummary(item)}</p>
                 <small className="od-meta">
@@ -512,14 +773,193 @@ function Reviews({ submissions, onReview }) {
               </div>
               <div className="od-row-side">
                 <b>{money(quoteTotal(item))}</b>
-                {item.status === 'approved' ? (
-                  <span className="od-meta">Sent {whenLabel(item.approvedAt)}</span>
-                ) : (
-                  <button type="button" className="od-review" data-testid="review-watch" onClick={() => onReview(item.id)}>
-                    Review & Watch →
-                  </button>
-                )}
+                {item.status === 'approved' ? <span className="od-meta">Sent {whenLabel(item.approvedAt)}</span> : null}
+                <button type="button" className="od-review" data-testid="review-watch" onClick={() => onReview(item.id)}>
+                  Review & Watch →
+                </button>
+                <button type="button" className="od-finish" data-testid="mark-finished" onClick={() => onFinish(item)}>
+                  Mark as Finished
+                </button>
               </div>
+            </article>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function SavedFiles({ submission, profile }) {
+  const videoUrl = videoSource(submission)
+  const photos = useMemo(() => photosFor(submission), [submission])
+  const [photo, setPhoto] = useState(null)
+  const slug = fileSlug(submission.name)
+  const overview = hasOverview(submission.overview) ? submission.overview : null
+  return (
+    <div className="od-saved" data-testid="saved-files">
+      <h3>All Saved Files</h3>
+      <section>
+        <h4>Call Recording Video</h4>
+        {videoUrl ? (
+          <>
+            <video
+              controls
+              playsInline
+              preload="metadata"
+              src={videoUrl}
+              poster={photos[0]?.url || undefined}
+              data-testid="recording-video"
+              aria-label={`Call recording for ${submission.name}`}
+            />
+            {submission.hasAudio !== false ? (
+              <p className="od-audio-badge" data-testid="audio-badge">
+                Includes customer + AI voice audio
+              </p>
+            ) : null}
+            <a className="od-file-link" href={videoUrl} download={`${slug}-recording.mp4`} target="_blank" rel="noreferrer" data-testid="download-video">
+              Download Video
+            </a>
+          </>
+        ) : (
+          <p className="od-hint">No call recording was saved for this job.</p>
+        )}
+      </section>
+      <section>
+        <h4>Captured Photos</h4>
+        {photos.length ? (
+          <div className="od-photo-strip" data-testid="photo-gallery">
+            {photos.map((item, index) => (
+              <figure key={`${item.url}-${index}`} className="od-photo-file">
+                <button type="button" onClick={() => setPhoto(item)} aria-label={`Open ${item.label}`}>
+                  <img src={item.url} alt={item.label} />
+                </button>
+                <figcaption>{item.label}</figcaption>
+                <a className="od-file-link" href={item.url} download={`${slug}-photo-${index + 1}`} target="_blank" rel="noreferrer" data-testid="download-photo">
+                  Download
+                </a>
+              </figure>
+            ))}
+          </div>
+        ) : (
+          <p className="od-hint">No photos were saved for this job.</p>
+        )}
+      </section>
+      <section data-testid="job-brief">
+        <h4>Job Brief & Estimate Summary</h4>
+        {overview?.headline ? <p className="od-headline">{overview.headline}</p> : <p>{leadSummary(submission)}</p>}
+        {overview?.problemSummary ? <p>{overview.problemSummary}</p> : null}
+        {submission.scope?.length ? (
+          <ol className="od-brief-scope">
+            {submission.scope.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        ) : null}
+        <ul className="od-lines">
+          {(submission.lines || []).map((line) => (
+            <li key={line.id} className="od-line">
+              <span>
+                {line.label}
+                {line.detail ? <small>{line.detail}</small> : null}
+              </span>
+              <b>{money(line.price)}</b>
+            </li>
+          ))}
+        </ul>
+        <p className="od-sent">Total {money(quoteTotal(submission))}</p>
+        <button
+          type="button"
+          className="od-finish"
+          data-testid="download-job-brief"
+          onClick={() => downloadText(`${slug}-job-brief.txt`, jobBrief(submission, profile))}
+        >
+          Download Job Brief
+        </button>
+      </section>
+      {photo ? <PhotoLightbox photo={photo} onClose={() => setPhoto(null)} /> : null}
+    </div>
+  )
+}
+
+function Recordings({ submissions, profile, filter, onFilter, onReview, onFinish, onReopen, onOpenReviews }) {
+  const [query, setQuery] = useState('')
+  const finished = submissions.filter((item) => isFinished(item.status))
+  const pool = filter === 'finished' ? finished : submissions
+  const visible = pool.filter((item) => matchesQuery(item, query))
+  return (
+    <section className="od-card" data-testid="recordings-view">
+      <header>
+        <h2>Recordings</h2>
+        <span>{submissions.length === 1 ? '1 saved job' : `${submissions.length} saved jobs`}</span>
+      </header>
+      <div className="od-filters" role="tablist" aria-label="Recording filters">
+        <button type="button" role="tab" aria-selected={filter === 'all'} data-testid="filter-all" onClick={() => onFilter('all')}>
+          All Recordings
+        </button>
+        <button type="button" role="tab" aria-selected={filter === 'finished'} data-testid="filter-finished" onClick={() => onFilter('finished')}>
+          Finished Work
+          <span className="od-count">{finished.length}</span>
+        </button>
+      </div>
+      <label className="od-search">
+        <span className="od-sr">Search recordings</span>
+        <input
+          value={query}
+          data-testid="recordings-search"
+          placeholder="Search customer, equipment, or issue"
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
+      {visible.length === 0 ? (
+        <div className="od-empty">
+          {filter === 'finished' ? (
+            <p data-testid="finished-empty">
+              No finished jobs yet. Mark an approved job as finished and it moves here with its call recording, photos, and job brief.
+            </p>
+          ) : (
+            <p data-testid="recordings-empty">
+              {submissions.length === 0
+                ? 'No saved recordings yet. New visual intake submissions from your quote link will appear here with their files.'
+                : 'No recordings match that search.'}
+            </p>
+          )}
+          {filter === 'finished' ? (
+            <button type="button" className="od-review" data-testid="back-to-reviews" onClick={onOpenReviews}>
+              Back to Reviews & Quotes
+            </button>
+          ) : null}
+        </div>
+      ) : (
+        <div className="od-list">
+          {visible.map((item) => (
+            <article key={item.id} className="od-recording" data-testid="recording-card">
+              <div className="od-recording-head">
+                <div>
+                  <div className="od-row-top">
+                    <strong>{item.name}</strong>
+                    <span className={`od-status ${statusClass(item.status)}`}>{statusLabel(item.status)}</span>
+                  </div>
+                  <p>{leadSummary(item)}</p>
+                  <small className="od-meta">
+                    {item.equipment || item.trade} · {whenLabel(item.completedAt || item.createdAt)} · {money(quoteTotal(item))}
+                  </small>
+                </div>
+                <div className="od-row-side">
+                  <button type="button" className="od-review" data-testid="review-watch" onClick={() => onReview(item.id)}>
+                    Open review
+                  </button>
+                  {isFinished(item.status) ? (
+                    <button type="button" className="od-hold" data-testid="reopen-job" onClick={() => onReopen(item)}>
+                      Move back
+                    </button>
+                  ) : (
+                    <button type="button" className="od-finish" data-testid="mark-finished" onClick={() => onFinish(item)}>
+                      Mark as Finished
+                    </button>
+                  )}
+                </div>
+              </div>
+              <SavedFiles submission={item} profile={profile} />
             </article>
           ))}
         </div>
@@ -564,50 +1004,106 @@ function Clients({ approved }) {
   )
 }
 
-function Messages({ approved, profile }) {
+function NoticeCard({ notice }) {
+  const emailLabel = channelBadge('email', notice.email)
+  const smsLabel = channelBadge('sms', notice.sms)
   return (
-    <section className="od-card">
-      <header>
-        <h2>Messages</h2>
-      </header>
-      {approved.length === 0 ? (
-        <div className="od-empty">
-          <p>No messages yet. Approving a quote sends the official estimate and booking link here.</p>
-        </div>
-      ) : (
-        <div className="od-list">
-          {approved.map((item) => (
-            <article key={item.id} className="od-message" data-testid="message-row">
-              <div>
-                <div className="od-row-top">
-                  <strong>Official quote · {item.name}</strong>
-                  <span className="od-meta">{whenLabel(item.approvedAt)}</span>
+    <article className="od-notice" data-testid="notification-row">
+      <div className="od-row-top">
+        <strong>{notice.customerName}</strong>
+        <span className="od-meta">{notice.businessName}</span>
+      </div>
+      <p>
+        {notice.event} · {whenLabel(notice.at)}
+      </p>
+      <div className="od-notice-channels">
+        <span>Email {notice.email?.to || 'not on file'}</span>
+        <span className={`od-status ${statusClass(emailLabel === 'Failed' ? 'hold' : emailLabel.includes('Sent') ? 'approved' : 'pending')}`} data-testid="email-status">
+          {emailLabel}
+        </span>
+        <span>Phone {notice.sms?.to || 'not on file'}</span>
+        <span className={`od-status ${statusClass(smsLabel === 'Failed' ? 'hold' : smsLabel.includes('Sent') ? 'approved' : 'pending')}`} data-testid="sms-status">
+          {smsLabel}
+        </span>
+      </div>
+      {notice.message ? <blockquote>{notice.message}</blockquote> : null}
+    </article>
+  )
+}
+
+function Messages({ submissions, profile }) {
+  const notices = submissions
+    .flatMap((item) =>
+      (item.notifications || []).map((notice) => ({
+        ...notice,
+        customerName: notice.customerName || item.name,
+        businessName: notice.businessName || item.businessName || profile.businessName || 'Your shop',
+      })),
+    )
+    .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
+  const quoted = submissions.filter((item) => item.approvedAt && (item.status === 'approved' || isFinished(item.status)))
+  return (
+    <div className="od-stack">
+      <section className="od-card">
+        <header>
+          <h2>Quote notifications</h2>
+        </header>
+        {notices.length === 0 && quoted.length === 0 ? (
+          <div className="od-empty">
+            <p>No messages yet. Approving a quote sends the official estimate and booking link here.</p>
+          </div>
+        ) : null}
+        {notices.length === 0 && quoted.length > 0 ? (
+          <div className="od-empty">
+            <p>No email or SMS log yet. The next approved quote records delivery status here.</p>
+          </div>
+        ) : null}
+        {notices.length > 0 ? (
+          <div className="od-list" data-testid="notification-log">
+            {notices.map((notice) => (
+              <NoticeCard key={notice.id} notice={notice} />
+            ))}
+          </div>
+        ) : null}
+      </section>
+      {quoted.length > 0 ? (
+        <section className="od-card">
+          <header>
+            <h2>Official quotes</h2>
+          </header>
+          <div className="od-list">
+            {quoted.map((item) => (
+              <article key={item.id} className="od-message" data-testid="message-row">
+                <div>
+                  <div className="od-row-top">
+                    <strong>Official quote · {item.name}</strong>
+                    <span className="od-meta">{whenLabel(item.approvedAt)}</span>
+                  </div>
+                  <p>
+                    {shopName(profile, item)} approved the quote for {(item.equipment || item.trade || 'the').toLowerCase()} work at {item.address}.
+                  </p>
+                  <ul className="od-lines">
+                    {item.lines.map((line) => (
+                      <li key={line.id} className="od-line">
+                        <span>
+                          {line.label}
+                          <small>{line.detail}</small>
+                        </span>
+                        <b>{money(line.price)}</b>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="od-sent">
+                    Total {money(quoteTotal(item))}. <a href="/dashboard/#/calendar">Booking link</a> for the visit.
+                  </p>
+                  {item.note ? <p className="od-hint">{item.note}</p> : null}
                 </div>
-                <p>
-                  {shopName(profile, item)} approved the quote for {item.equipment.toLowerCase()} work at {item.address}.
-                </p>
-                <ul className="od-lines">
-                  {item.lines.map((line) => (
-                    <li key={line.id} className="od-line">
-                      <span>
-                        {line.label}
-                        <small>{line.detail}</small>
-                      </span>
-                      <b>{money(line.price)}</b>
-                    </li>
-                  ))}
-                </ul>
-                <p className="od-sent">
-                  Total {money(quoteTotal(item))}.{' '}
-                  <a href="/dashboard/#/calendar">Booking link</a> for the visit.
-                </p>
-                {item.note ? <p className="od-hint">{item.note}</p> : null}
-              </div>
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
+              </article>
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </div>
   )
 }
 
@@ -819,6 +1315,9 @@ function PhotoLightbox({ photo, onClose }) {
         <p>
           <strong>{photo.label || 'Captured photo'}</strong>
           {photo.timestampSec != null ? <span>{clock(photo.timestampSec)}</span> : null}
+          <a href={photo.url} download target="_blank" rel="noreferrer">
+            Download
+          </a>
         </p>
       </div>
     </div>
@@ -951,7 +1450,7 @@ function CallMedia({ submission }) {
   )
 }
 
-function Drawer({ submission, onClose, onApproved, onHeld }) {
+function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen }) {
   const [tab, setTab] = useState('overview')
   const [lines, setLines] = useState(() => submission.lines.map((line) => ({ ...line })))
   const [note, setNote] = useState(submission.note)
@@ -980,9 +1479,20 @@ function Drawer({ submission, onClose, onApproved, onHeld }) {
             <p className="od-kicker">Review</p>
             <h2 id="review-title">{submission.name}</h2>
           </div>
-          <button type="button" className="od-close" onClick={onClose}>
-            Close
-          </button>
+          <div className="od-drawer-actions">
+            {isFinished(submission.status) ? (
+              <button type="button" className="od-hold" data-testid="reopen-job" onClick={onReopen}>
+                Move back
+              </button>
+            ) : (
+              <button type="button" className="od-finish" data-testid="mark-finished" onClick={onFinish}>
+                Mark as Finished
+              </button>
+            )}
+            <button type="button" className="od-close" onClick={onClose}>
+              Close
+            </button>
+          </div>
         </div>
         <div className="od-tabs" role="tablist" aria-label="Review sections">
           {tabs.map(([id, label]) => (
@@ -1021,9 +1531,9 @@ function Drawer({ submission, onClose, onApproved, onHeld }) {
               note={note}
               onLines={setLines}
               onNote={setNote}
-              onApprove={() => {
-                const saved = approveSubmission(submission.id, lines, note, submission)
-                if (saved) onApproved(saved)
+              onApprove={async () => {
+                const result = await approveSubmission(submission.id, lines, note, submission)
+                if (result?.submission) onApproved(result.submission, result.notificationResult)
               }}
               onHold={() => {
                 const saved = holdSubmission(submission.id, lines, note, submission)
@@ -1038,8 +1548,10 @@ function Drawer({ submission, onClose, onApproved, onHeld }) {
 }
 
 function Estimate({ submission, lines, note, onLines, onNote, onApprove, onHold }) {
+  const [sending, setSending] = useState(false)
   const total = lines.reduce((sum, line) => sum + (Number(line.price) || 0), 0)
-  const approved = submission.status === 'approved'
+  const locked = submission.status === 'approved' || isFinished(submission.status)
+  const latest = submission.notifications?.[0]
   return (
     <div data-testid="estimate-panel">
       <p className="od-hint">Free Estimate pending owner approval. Edit a line price or the note, then send the official quote.</p>
@@ -1054,7 +1566,7 @@ function Estimate({ submission, lines, note, onLines, onNote, onApprove, onHold 
               aria-label={`${line.label} price`}
               inputMode="numeric"
               value={line.price}
-              disabled={approved}
+              disabled={locked || sending}
               onChange={(event) => {
                 const digits = event.target.value.replace(/[^\d]/g, '').slice(0, 6)
                 const price = digits === '' ? 0 : Number(digits)
@@ -1073,16 +1585,35 @@ function Estimate({ submission, lines, note, onLines, onNote, onApprove, onHold 
       </div>
       <label className="od-note">
         <span className="od-hint">Note</span>
-        <textarea value={note} maxLength={800} disabled={approved} onChange={(event) => onNote(event.target.value)} />
+        <textarea value={note} maxLength={800} disabled={locked || sending} onChange={(event) => onNote(event.target.value)} />
       </label>
-      {approved ? (
-        <p className="od-sent">Approved and sent {whenLabel(submission.approvedAt)}.</p>
+      {latest ? <NoticeCard notice={{ ...latest, customerName: latest.customerName || submission.name, businessName: latest.businessName || submission.businessName || '' }} /> : null}
+      {locked ? (
+        <p className="od-sent">
+          {isFinished(submission.status)
+            ? `Finished ${whenLabel(submission.completedAt || submission.approvedAt)}.`
+            : `Approved and sent ${whenLabel(submission.approvedAt)}.`}
+        </p>
       ) : (
         <div className="od-actions">
-          <button type="button" className="od-approve" data-testid="approve-send" onClick={onApprove}>
-            Approve & Send Quote
+          <button
+            type="button"
+            className="od-approve"
+            data-testid="approve-send"
+            disabled={sending}
+            onClick={async () => {
+              if (sending) return
+              setSending(true)
+              try {
+                await onApprove()
+              } finally {
+                setSending(false)
+              }
+            }}
+          >
+            {sending ? 'Sending approval…' : 'Approve & Send Quote'}
           </button>
-          <button type="button" className="od-hold" data-testid="hold-needs-info" onClick={onHold}>
+          <button type="button" className="od-hold" data-testid="hold-needs-info" disabled={sending} onClick={onHold}>
             Hold / Needs Info
           </button>
         </div>
