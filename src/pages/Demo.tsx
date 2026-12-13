@@ -11,6 +11,7 @@ import {
   type MediaAttachment,
   type Submission,
 } from "../liveIntake";
+import { useRouter } from "../router";
 
 type Values = {
   name: string;
@@ -63,6 +64,22 @@ function oneLine(value: string) {
   return value.replace(/[\r\n]+/g, " ").trim();
 }
 
+/** `?trade=hvac` and `?trade=auto-detailing` map onto the homeowner trade list. */
+function tradeFromSearch(search: string) {
+  const raw = new URLSearchParams(search).get("trade");
+  if (!raw) return "";
+  const key = raw.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  const aliases: Record<string, (typeof TRADES)[number]> = {
+    hvac: "HVAC",
+    plumbing: "Plumbing",
+    roofing: "Roofing",
+    "auto detailing": "Auto Detailing",
+    detailing: "Auto Detailing",
+    "home services": "Home Services",
+  };
+  return aliases[key] ?? TRADES.find((trade) => trade.toLowerCase() === key) ?? "";
+}
+
 function validate(values: Values): Errors {
   const errors: Errors = {};
   if (oneLine(values.name).length < 2) errors.name = "Enter your name.";
@@ -77,10 +94,15 @@ function validate(values: Values): Errors {
 }
 
 export function Demo() {
+  const { search } = useRouter();
   const formId = useId();
   const fileRef = useRef<HTMLInputElement>(null);
   const mediaToken = useRef(0);
-  const [values, setValues] = useState<Values>(EMPTY);
+  const tradeTouched = useRef(false);
+  const [values, setValues] = useState<Values>(() => ({
+    ...EMPTY,
+    trade: tradeFromSearch(window.location.search),
+  }));
   const [errors, setErrors] = useState<Errors>({});
   const [media, setMedia] = useState<MediaAttachment>({ kind: "none" });
   const [mediaNote, setMediaNote] = useState("");
@@ -99,7 +121,15 @@ export function Demo() {
     document.getElementById("demo-confirm-title")?.focus();
   }, [result]);
 
+  useEffect(() => {
+    if (tradeTouched.current) return;
+    const trade = tradeFromSearch(search);
+    if (!trade) return;
+    setValues((current) => (current.trade === trade ? current : { ...current, trade }));
+  }, [search]);
+
   const setField = <K extends keyof Values>(key: K, value: Values[K]) => {
+    if (key === "trade") tradeTouched.current = true;
     setValues((current) => ({ ...current, [key]: value }));
   };
 
@@ -164,7 +194,8 @@ export function Demo() {
 
   const reset = () => {
     mediaToken.current += 1;
-    setValues(EMPTY);
+    tradeTouched.current = false;
+    setValues({ ...EMPTY, trade: tradeFromSearch(search || window.location.search) });
     setErrors({});
     setMedia({ kind: "none" });
     setMediaNote("");

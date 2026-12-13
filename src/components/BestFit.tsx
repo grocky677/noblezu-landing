@@ -54,7 +54,7 @@ export function BestFit() {
       <div className="best-fit-pin">
         <GravityWell />
         <div className="wrap best-fit-copy">
-          <p className="eyebrow">03 / The shop</p>
+          <p className="eyebrow">02 / The shop</p>
           <h2 id="shop-heading" className="shop-title">
             Stop sending trucks just to look.
           </h2>

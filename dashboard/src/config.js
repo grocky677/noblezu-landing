@@ -11,7 +11,7 @@ export const BRAND = {
   /** Short name used in sentences ("Log out of Jet?"). */
   short: 'Jet',
   /** Browser tab title. */
-  title: 'Jet — Owner Dashboard',
+  title: 'Jet — Business Owner Dashboard',
 }
 
 /** Money formatting for every amount in the app. */

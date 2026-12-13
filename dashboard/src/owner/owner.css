@@ -1,4 +1,7 @@
 .od {
+  --ink-2: var(--ink-soft, #d7dbe3);
+  --line-2: var(--soft-2, var(--line));
+  --brand: #e07a72;
   min-height: 100vh;
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
