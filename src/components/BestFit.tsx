@@ -7,6 +7,7 @@ const CATEGORIES = [
   { title: "HVAC", body: "Furnaces, AC condensers, heat pumps & ductless installs" },
   { title: "Plumbing", body: "Water heaters, leaks, repipes & fixture replacements" },
   { title: "Roofing", body: "Storm damage, shingle wear, flashing & full replacements" },
+  { title: "Fence & Gate Pros", body: "Privacy, vinyl, chain link & custom gate installs" },
   { title: "Auto Detailing", body: "Paint correction, ceramic coating & interior restorations" },
   { title: "Home Services", body: "Electrical, garage doors, remodeling & general trades" },
 ] as const;

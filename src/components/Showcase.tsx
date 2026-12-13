@@ -31,14 +31,14 @@ export function Showcase({ heroRef }: Props) {
               Jet captures a live visual intake, prices the work from your book, and follows up after you approve it.
               Built for HVAC, plumbing, roofing, auto detailing, and home services.
             </p>
-            <RouteLink className="btn btn-dark opening-cta" href="/demo">
-              Book a Demo <span aria-hidden="true">→</span>
-            </RouteLink>
             <LivePreview />
           </div>
         </div>
         <div className="opening-call">
           <MockCall />
+          <RouteLink className="btn btn-dark opening-cta" href="/demo">
+            Book a Demo <span aria-hidden="true">→</span>
+          </RouteLink>
         </div>
       </div>
     </section>
