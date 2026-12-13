@@ -5,17 +5,17 @@ const pages = [
     file: "privacy-policy.html",
     title: "Privacy Policy",
     description:
-      "How the Noblezu website handles information, including AI visual intake, consented recordings, and New York privacy duties.",
+      "How the Jet website handles information, including AI visual intake, consented recordings, and New York privacy duties.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
       <h1>Privacy Policy</h1>
-      <p class="notice">Template notice: this page is a general, plain-English template for Noblezu. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
-      <p>Noblezu (“we”, “us”) publishes this website for owners of service businesses. This policy explains what the site handles. It covers this website. A shop’s own customer work, once you become a client, is also covered by the agreement you sign.</p>
+      <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
+      <p>Jet (“we”, “us”) publishes this website for owners of service businesses. This policy explains what the site handles. It covers this website. A shop’s own customer work, once you become a client, is also covered by the agreement you sign.</p>
       <h2>The short version</h2>
       <ul>
         <li>This marketing site does not use accounts, analytics, advertising cookies, or tracking pixels.</li>
         <li>The typeface on the main page is hosted with the site. Your browser does not contact a font service for it.</li>
-        <li>This site has no account, form, or checkout. To reach us, email <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> from your own mail app.</li>
+        <li>There is no account and no checkout. The demo page can prepare an email to <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> in your own mail app. That form stays in the browser. This static site does not store it on a server.</li>
         <li>We do not sell or share personal information for advertising.</li>
         <li>A live visual intake, when a shop uses it, records only after the customer is asked and agrees.</li>
       </ul>
@@ -44,30 +44,30 @@ const pages = [
       <h2>Children</h2>
       <p>This website is for business owners. It is not directed to children under 13, and we do not knowingly collect personal information from them.</p>
       <h2>Changes and contact</h2>
-      <p>We may update this policy and will change the effective date when we do. Questions or requests: <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> · Noblezu · New York, United States.</p>
+      <p>We may update this policy and will change the effective date when we do. Questions or requests: <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> · Jet · New York, United States.</p>
     `,
   },
   {
     file: "terms.html",
     title: "Terms & Conditions",
-    description: "Terms for using the Noblezu website and for the intake, receptionist, quoting, and chatbot services.",
+    description: "Terms for using the Jet website and for the intake, receptionist, quoting, and chatbot services.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
       <h1>Terms &amp; Conditions</h1>
-      <p class="notice">Template notice: this page is a general, plain-English template for Noblezu. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
-      <p>These terms apply to your use of the Noblezu website. By using the site you agree to them. If you do not agree, please do not use the site. If you become a client, the onboarding agreement you sign controls the paid service where it says more than this page.</p>
+      <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
+      <p>These terms apply to your use of the Jet website. By using the site you agree to them. If you do not agree, please do not use the site. If you become a client, the onboarding agreement you sign controls the paid service where it says more than this page.</p>
       <h2>About this website</h2>
-      <p>This site explains Noblezu’s offer for service brands: a FaceTime-style visual intake, an AI quoting agent with an owner approval gate, a lead messenger, an AI receptionist, and a custom website with security and a chatbot. It is for information. Details of a particular engagement are confirmed in writing when you onboard. Please email us to confirm anything you will rely on.</p>
-      <h2>Noblezu services and onboarding</h2>
+      <p>This site explains Jet’s offer for service brands: a FaceTime-style visual intake, an AI quoting agent with an owner approval gate, a lead messenger, an AI receptionist, and a custom website with security and a chatbot. It is for information. Details of a particular engagement are confirmed in writing when you onboard. Please email us to confirm anything you will rely on.</p>
+      <h2>Jet services and onboarding</h2>
       <p>Nothing on this page is a quote for our own fees. Scope, price, and the start date are the ones in your onboarding agreement. The flagship flow is: a customer joins a live video from the business’s website, the intake guides the camera and can save consented video and photos, the quoting agent checks those visuals against the shop’s pricebook, and the result waits at the Owner Approval Gate. The lead messenger sends the quote and booking note only after the owner approves it.</p>
       <p>You are responsible for the pricebook, the promises your shop makes, and for having the right to let us act for the brand. We do not send a customer-facing quote from the flagship messenger until that approval is recorded.</p>
       <h2>AI Receptionist, AI Visual Intake, and AI Chatbot</h2>
       <p>These tools are automated. They can be wrong, incomplete, or out of date. They are not a licensed technician, lawyer, or emergency service. Do not rely on them for gas, electrical, refrigerant, structural, or other safety decisions. A reported gas smell, smoke, or sparking should end in the person leaving the area and contacting local emergency services.</p>
       <p>Visual intake asks the customer for consent before a call is recorded. The business using the service is responsible for the recording and privacy laws that apply to its customers and its location. The chatbot on a website should be identified as automated. A caller or visitor should have a way to reach a person, which on this site is <a href="mailto:hello@noblezu.com">hello@noblezu.com</a>.</p>
       <h2>Reviews and third-party content</h2>
-      <p>If this site shows a review, a rating, or a sample job, the sample is an illustration, not a customer’s real job, unless we name a source. Opinions in any third-party review are the author’s, not a promise by Noblezu. Counts and scores change. Names such as FaceTime belong to their owners; we use “FaceTime” here to describe a live video call in the browser, not an Apple product.</p>
+      <p>If this site shows a review, a rating, or a sample job, the sample is an illustration, not a customer’s real job, unless we name a source. Opinions in any third-party review are the author’s, not a promise by Jet. Counts and scores change. Names such as FaceTime belong to their owners; we use “FaceTime” here to describe a live video call in the browser, not an Apple product.</p>
       <h2>Intellectual property and trademarks</h2>
-      <p>The Noblezu name and the text and design of this site belong to Noblezu or its licensors. Please do not copy them for commercial use without asking. Trade names of other companies remain their owners’ property. The typeface on the main page (Inter) is used under the SIL Open Font License.</p>
+      <p>The Jet name and the text and design of this site belong to Jet or its licensors. Please do not copy them for commercial use without asking. Trade names of other companies remain their owners’ property. The typefaces on the main page (Instrument Serif, Inter, Plus Jakarta Sans, and JetBrains Mono) are used under the SIL Open Font License.</p>
       <h2>Acceptable use</h2>
       <p>Please do not misuse the site: no attempts to break, overload, or probe it, no scraping that harms the service, and no unlawful use. Do not send, through email or a future intake, anything you do not have the right to share.</p>
       <h2>Disclaimers and limits</h2>
@@ -77,18 +77,18 @@ const pages = [
       <h2>Governing law</h2>
       <p>These terms are governed by the laws of the State of New York and applicable U.S. federal law, without regard to conflict-of-law rules that would send the dispute somewhere else. Disputes about this website will be heard in the state or federal courts located in the State of New York, unless the law requires a different forum. This does not take away a right a consumer has to sue in their home court where that right cannot be waived.</p>
       <h2>Changes and contact</h2>
-      <p>We may update these terms and will change the effective date when we do. Questions: <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> · Noblezu · New York, United States. See also the <a href="/privacy-policy.html">Privacy Policy</a> and the <a href="/refund-policy.html">Refund &amp; Cancellation Policy</a>.</p>
+      <p>We may update these terms and will change the effective date when we do. Questions: <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> · Jet · New York, United States. See also the <a href="/privacy-policy.html">Privacy Policy</a> and the <a href="/refund-policy.html">Refund &amp; Cancellation Policy</a>.</p>
     `,
   },
   {
     file: "cookie-policy.html",
     title: "Cookie Policy",
-    description: "The cookies and on-device storage used by the Noblezu website, and how to change your choice.",
+    description: "The cookies and on-device storage used by the Jet website, and how to change your choice.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
       <h1>Cookie Policy</h1>
-      <p class="notice">Template notice: this page is a general, plain-English template for Noblezu. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
-      <p>This page lists the cookies and similar browser storage used on the Noblezu website. We keep it simple: no advertising cookies, no analytics, and no tracking pixels.</p>
+      <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
+      <p>This page lists the cookies and similar browser storage used on the Jet website. We keep it simple: no advertising cookies, no analytics, and no tracking pixels.</p>
       <h2>Plain-English summary</h2>
       <ul>
         <li><strong>Always on (essential):</strong> one small item that remembers your cookie choice. It stays on your device.</li>
@@ -131,25 +131,25 @@ const pages = [
         <li>The same choice is shared by the home page and these policy pages, because they use the same <code>nz-consent</code> item.</li>
       </ul>
       <h2>Contact</h2>
-      <p>Questions about this policy: <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> · Noblezu · New York, United States. See also the <a href="/privacy-policy.html">Privacy Policy</a>.</p>
+      <p>Questions about this policy: <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> · Jet · New York, United States. See also the <a href="/privacy-policy.html">Privacy Policy</a>.</p>
     `,
   },
   {
     file: "accessibility.html",
     title: "Accessibility Statement",
-    description: "Noblezu’s commitment to WCAG 2.1 Level AA and how to report a barrier on this website.",
+    description: "Jet’s commitment to WCAG 2.1 Level AA and how to report a barrier on this website.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
       <h1>Accessibility Statement</h1>
-      <p class="notice">Template notice: this page is a general, plain-English template for Noblezu. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
-      <p>Noblezu wants people to be able to use this website, including people who use screen readers, keyboards, voice control, magnification, or other assistive technology. We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.1 Level AA, and we treat that as part of accessibility under the Americans with Disabilities Act.</p>
+      <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
+      <p>Jet wants people to be able to use this website, including people who use screen readers, keyboards, voice control, magnification, or other assistive technology. We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.1 Level AA, and we treat that as part of accessibility under the Americans with Disabilities Act.</p>
       <h2>What we have done</h2>
       <ul>
         <li>A “Skip to content” link on the home page and on these policy pages, and landmarks for the header, main content, and footer.</li>
         <li>Cookie notice and cookie settings can be used with a keyboard, with a visible focus style. The settings dialog traps focus and closes with Escape.</li>
-        <li>Text is white or neutral gray on black.</li>
-        <li>Service names and the $5,000 price are text in the page, not pictures.</li>
-        <li>If your device asks for reduced motion, the services appear in place. Otherwise each service moves into view as you scroll to it.</li>
+        <li>Body text is dark on a warm off-white page, and light on the deep navy bands, with a visible focus style.</li>
+        <li>Service names are text in the page, not pictures.</li>
+        <li>If your device asks for reduced motion, scroll zoom, parallax, and entrance motion stay off and sections appear in place. Otherwise, sections ease in as you reach them.</li>
         <li>The cookie notice uses real buttons with names, and Essential only is as easy to choose as Accept all.</li>
       </ul>
       <h2>Known limitations</h2>
@@ -158,7 +158,7 @@ const pages = [
         <li>We are still checking the site with assistive technology. If something does not work, tell us.</li>
       </ul>
       <h2>Other ways to reach us</h2>
-      <p>You do not need this website to ask about Noblezu. Email <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> and we can describe the offer or send the policies in another format. Noblezu is based in New York, United States.</p>
+      <p>You do not need this website to ask about Jet. Email <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> and we can describe the offer or send the policies in another format. Jet is based in New York, United States.</p>
       <h2>Report a problem</h2>
       <p>If you find a barrier or need information in another format, email <a href="mailto:hello@noblezu.com">hello@noblezu.com</a>. Tell us the page, what you were trying to do, and the assistive technology you use if you are comfortable sharing that. We will review the report and try to fix the issue or give you another way to get the information.</p>
       <h2>Statement date</h2>
@@ -168,14 +168,14 @@ const pages = [
   {
     file: "refund-policy.html",
     title: "Refund & Cancellation Policy",
-    description: "How Noblezu handles onboarding, cancellation, and service issues for its subscriptions and setup.",
+    description: "How Jet handles onboarding, cancellation, and service issues for its subscriptions and setup.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
       <h1>Refund &amp; Cancellation Policy</h1>
-      <p class="notice">Template notice: this page is a general, plain-English template for Noblezu. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
-      <p>This page explains, in general terms, how cancellation and service issues work for Noblezu. Fees, billing periods, and notice periods are not set on this page. The ones that apply to you are the ones in the onboarding agreement you sign. This page does not limit rights you have under New York or federal law.</p>
+      <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
+      <p>This page explains, in general terms, how cancellation and service issues work for Jet. Fees, billing periods, and notice periods are not set on this page. The ones that apply to you are the ones in the onboarding agreement you sign. This page does not limit rights you have under New York or federal law.</p>
       <h2>Onboarding and subscription terms</h2>
-      <p>Noblezu’s offer can include the flagship visual intake, quoting agent, and lead messenger; an AI receptionist; and a custom website with security monitoring and a chatbot. What you buy, what it costs, and when it starts are confirmed in writing before work begins or before a subscription renews. An email to us is not an order and is not a charge.</p>
+      <p>Jet’s offer can include the flagship visual intake, quoting agent, and lead messenger; an AI receptionist; and a custom website with security monitoring and a chatbot. What you buy, what it costs, and when it starts are confirmed in writing before work begins or before a subscription renews. An email to us is not an order and is not a charge.</p>
       <p>Setup work that is underway, and any period you have already paid for and used, is described in that agreement. We do not invent a deposit or a monthly price here.</p>
       <h2>Cancellation notice</h2>
       <p>You may cancel the way the agreement describes, in writing to <a href="mailto:hello@noblezu.com">hello@noblezu.com</a>. The notice period is the one written in your agreement. We confirm cancellation by email. If an agreement does not state a notice period, either party may end the service at the close of the billing period already paid, and fees for work already done stay earned. Access to the intake, receptionist, and site tooling ends when the agreement says it ends.</p>
@@ -184,7 +184,7 @@ const pages = [
       <h2>Your consent</h2>
       <p>Emailing us does not start a subscription and does not charge a card. By signing an onboarding agreement, or by paying an invoice that refers to that agreement, you agree to the commercial terms in it and you acknowledge this policy. Recording consent for a customer’s visual-intake call is separate: that customer is asked before a recording begins, as described in the <a href="/privacy-policy.html">Privacy Policy</a> and the <a href="/terms.html">Terms &amp; Conditions</a>.</p>
       <h2>Contact</h2>
-      <p><a href="mailto:hello@noblezu.com">hello@noblezu.com</a> · Noblezu · New York, United States.</p>
+      <p><a href="mailto:hello@noblezu.com">hello@noblezu.com</a> · Jet · New York, United States.</p>
     `,
   },
 ];
@@ -216,7 +216,7 @@ for (const page of pages) {
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>${page.title} · Noblezu</title>
+    <title>${page.title} · Jet</title>
     <meta name="description" content="${page.description}" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/policies.css" />
@@ -225,7 +225,7 @@ for (const page of pages) {
     <a class="skip" href="#main">Skip to content</a>
     <header class="top">
       <div class="wrap">
-        <a class="brand" href="/">NOBLEZU</a>
+        <a class="brand" href="/">JET</a>
         <a href="/">Back to home</a>
       </div>
     </header>
@@ -236,7 +236,7 @@ for (const page of pages) {
     </main>
     <footer class="site">
       <div class="wrap">
-        <p>© ${new Date().getFullYear()} Noblezu · New York, United States · <a href="mailto:hello@noblezu.com">hello@noblezu.com</a></p>
+        <p>© ${new Date().getFullYear()} Jet · New York, United States · <a href="mailto:hello@noblezu.com">hello@noblezu.com</a></p>
         <nav aria-label="Policies">
           ${nav(page.file)}
           <button type="button" class="linkish" data-cookie-settings>Cookie Settings</button>
