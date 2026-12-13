@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
-  OWNER,
   PAGES,
   QUOTE_LABEL,
   TODAY,
   TRADES,
   WEEK,
-  WALK_LABEL,
   clientById,
   countPhrase,
   formatDay,
@@ -18,10 +16,10 @@ import {
   inThisWeek,
   minutes,
   money,
-  quoteParts,
   quoteTotal,
 } from './data'
 import Icon from './icons'
+import { ReviewCard } from './review'
 import { useDash } from './store'
 
 function statusClass(status) {
@@ -31,61 +29,11 @@ function statusClass(status) {
   return key
 }
 
-function ApproveControl({ quote, align = 'end' }) {
-  const { approveQuote, sentIds } = useDash()
-  return (
-    <div className="approve-wrap" style={{ alignItems: align === 'start' ? 'flex-start' : undefined }}>
-      {quote.status === 'pending' ? (
-        <button type="button" className="approve" data-testid="approve-send" onClick={() => approveQuote(quote.id)}>
-          Approve & Send
-        </button>
-      ) : (
-        <span className={`status ${quote.status}`} data-testid="quote-status">
-          {QUOTE_LABEL[quote.status]}
-        </span>
-      )}
-      {sentIds.includes(quote.id) ? (
-        <p className="confirm" role="status">
-          Quote & booking link texted to customer
-        </p>
-      ) : null}
-    </div>
-  )
-}
-
-function Breakdown({ quote }) {
-  return (
-    <table className="lines">
-      <tbody>
-        {quote.parts.map((part) => (
-          <tr key={part.name}>
-            <td>{part.name}</td>
-            <td className="amt">{money(part.amount)}</td>
-          </tr>
-        ))}
-        <tr>
-          <td>Labor</td>
-          <td className="amt">{money(quote.labor)}</td>
-        </tr>
-        <tr className="total">
-          <td>Total</td>
-          <td className="amt">{money(quoteTotal(quote))}</td>
-        </tr>
-      </tbody>
-    </table>
-  )
-}
-
 export function Overview() {
-  const { quotes, walkthroughs, bookings, sentIds, go } = useDash()
+  const { quotes, walkthroughs, bookings, go, openReview, profile } = useDash()
   const pending = quotes.filter((quote) => quote.status === 'pending')
-  const sent = quotes.filter((quote) => sentIds.includes(quote.id))
-  const waiting = [...sent, ...pending.filter((quote) => !sentIds.includes(quote.id))].slice(0, 4)
+  const waiting = pending
   const todayJobs = bookings.filter((job) => job.date === TODAY).sort((a, b) => minutes(a.time) - minutes(b.time))
-  const videos = [...walkthroughs]
-    .filter((item) => item.kind === 'video')
-    .sort((a, b) => b.date.localeCompare(a.date) || minutes(b.time) - minutes(a.time))
-    .slice(0, 4)
   const quoted = quotes.reduce((sum, quote) => sum + quoteTotal(quote), 0)
   const bookedWeek = bookings.filter((job) => inThisWeek(job.date)).length
   const walksToday = walkthroughs.filter((item) => item.date === TODAY).length
@@ -94,7 +42,7 @@ export function Overview() {
     <>
       <p className="kicker">{formatFull(TODAY)}</p>
       <h1 className="hello" data-testid="greeting">
-        {greeting()}, {OWNER}
+        {greeting()}, {profile.ownerName.trim() || 'there'}
       </h1>
       <section className="kpis" aria-label="Summary">
         <article className="kpi">
@@ -118,32 +66,14 @@ export function Overview() {
         <section className="card" aria-labelledby="waiting-title">
           <div className="card-head">
             <h2 id="waiting-title">Quotes Waiting for Approval</h2>
-            <button type="button" className="text-btn" onClick={() => go('quotes')}>
+            <button type="button" className="text-btn" onClick={() => go('reviews')}>
               View all
             </button>
           </div>
-          {waiting.map((quote) => {
-            const client = clientById(quote.clientId)
-            return (
-              <article key={quote.id} className="quote-row">
-                <div className="who">
-                  <strong>{client.name}</strong>
-                  <p className="meta">
-                    <span className="trade">{quote.trade}</span>
-                    {' · '}
-                    {quote.issue}
-                  </p>
-                  <p className="money">
-                    <b>{money(quoteTotal(quote))}</b>
-                    <span>
-                      Parts {money(quoteParts(quote))} · Labor {money(quote.labor)}
-                    </span>
-                  </p>
-                </div>
-                <ApproveControl quote={quote} />
-              </article>
-            )
-          })}
+          {waiting.length === 0 ? <p className="empty">Nothing is waiting on you.</p> : null}
+          {waiting.map((quote) => (
+            <ReviewCard key={quote.id} quote={quote} />
+          ))}
         </section>
         <section className="card" aria-labelledby="schedule-title">
           <div className="card-head">
@@ -155,7 +85,7 @@ export function Overview() {
           {todayJobs.map((job) => {
             const client = clientById(job.clientId)
             return (
-              <button key={job.id} type="button" className="slot" onClick={() => go('calendar', { bookingId: job.id, date: job.date })}>
+              <button key={job.id} type="button" className="slot" onClick={() => (job.quoteId ? openReview(job.quoteId) : go('calendar', { bookingId: job.id, date: job.date }))}>
                 <time>{job.time}</time>
                 <span className="who">
                   <strong>{client.name}</strong>
@@ -169,108 +99,32 @@ export function Overview() {
           })}
         </section>
       </div>
-      <section className="card" aria-labelledby="walks-title">
-        <div className="card-head">
-          <h2 id="walks-title">Recent Video Walkthroughs</h2>
-          <button type="button" className="text-btn" onClick={() => go('walkthroughs')}>
-            Walkthroughs
-          </button>
-        </div>
-        {videos.map((item) => {
-          const client = clientById(item.clientId)
-          return (
-            <button key={item.id} type="button" className="walk-line" onClick={() => go('walkthroughs', { walkId: item.id })}>
-              <span className="kind">Video</span>
-              <span className="who">
-                <strong>{client.name}</strong>
-                <span className="meta">
-                  {item.equipment} · {item.trade}
-                </span>
-              </span>
-              <span className="when">
-                {formatDay(item.date)} · {item.time}
-              </span>
-            </button>
-          )
-        })}
-      </section>
     </>
   )
 }
 
-export function Walkthroughs() {
-  const { walkthroughs, walkId, go } = useDash()
-  const [openId, setOpenId] = useState(walkId)
-  useEffect(() => {
-    if (walkId) setOpenId(walkId)
-  }, [walkId])
-  const rows = [...walkthroughs].sort((a, b) => b.date.localeCompare(a.date) || minutes(b.time) - minutes(a.time))
-
-  return (
-    <>
-      <header className="page-head">
-        <div>
-          <p className="kicker">Intake calls and live video</p>
-          <h1>Walkthroughs</h1>
-        </div>
-      </header>
-      <div className="card">
-        {rows.map((item) => {
-          const client = clientById(item.clientId)
-          const open = openId === item.id
-          return (
-            <article key={item.id} className="walk-block" id={`walk-${item.id}`}>
-              <button type="button" className="walk-line" aria-expanded={open} onClick={() => setOpenId(open ? null : item.id)}>
-                <span className="kind">{item.kind === 'video' ? 'Video' : 'Call'}</span>
-                <span className="who">
-                  <strong>{client.name}</strong>
-                  <span className="meta">
-                    {item.trade} · {item.equipment}
-                  </span>
-                </span>
-                <span className={`status ${item.status}`}>{WALK_LABEL[item.status]}</span>
-              </button>
-              {open ? (
-                <div className="detail">
-                  <p className="diagnosis">{item.diagnosis}</p>
-                  <p className="meta">
-                    {item.duration} · {formatDay(item.date)} · {item.time}
-                  </p>
-                  <button type="button" className="linkish" onClick={() => go('quotes', { quoteId: item.quoteId })}>
-                    View quote
-                  </button>
-                </div>
-              ) : null}
-            </article>
-          )
-        })}
-      </div>
-    </>
-  )
-}
-
-export function Quotes() {
-  const { quotes, quoteFocus, sentIds } = useDash()
+export function Reviews() {
+  const { quotes, quoteFocus } = useDash()
   const [filter, setFilter] = useState('pending')
   useEffect(() => {
     if (!quoteFocus) return
     const quote = quotes.find((item) => item.id === quoteFocus)
     if (quote) setFilter(quote.status)
-    // Only follow a newly opened quote. Approving one should stay on the current filter.
+    // Follow the quote that was just opened. Approving one stays on the current filter.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quoteFocus])
 
-  const visible = quotes.filter((quote) => quote.status === filter || (filter === 'pending' && sentIds.includes(quote.id)))
+  const visible = quotes.filter((quote) => quote.status === filter)
 
   return (
     <>
       <header className="page-head">
         <div>
-          <p className="kicker">Parts, labor, and your approval</p>
-          <h1>Quotes</h1>
+          <p className="kicker">Walkthrough, scope, and estimate</p>
+          <h1>Reviews & Quotes</h1>
         </div>
       </header>
-      <div className="filters" role="tablist" aria-label="Quote status">
+      <div className="filters" role="tablist" aria-label="Review status">
         {[
           ['pending', 'Pending Approval'],
           ['approved', 'Approved & Sent'],
@@ -282,26 +136,10 @@ export function Quotes() {
         ))}
       </div>
       <div className="stack">
-        {visible.length === 0 ? <p className="empty">No quotes in this view.</p> : null}
-        {visible.map((quote) => {
-          const client = clientById(quote.clientId)
-          return (
-            <article key={quote.id} id={`quote-${quote.id}`} className={quoteFocus === quote.id ? 'quote-card focus' : 'quote-card'}>
-              <header>
-                <div className="who">
-                  <strong>{client.name}</strong>
-                  <p className="meta">
-                    {quote.trade} · {quote.issue}
-                  </p>
-                  <p className="meta">{client.address}</p>
-                </div>
-                <span className={`status ${quote.status}`}>{QUOTE_LABEL[quote.status]}</span>
-              </header>
-              <Breakdown quote={quote} />
-              {quote.status === 'pending' || sentIds.includes(quote.id) ? <ApproveControl quote={quote} align="start" /> : null}
-            </article>
-          )
-        })}
+        {visible.length === 0 ? <p className="empty">Nothing in this view.</p> : null}
+        {visible.map((quote) => (
+          <ReviewCard key={quote.id} quote={quote} variant={quoteFocus === quote.id ? 'focus' : 'solo'} />
+        ))}
       </div>
     </>
   )
@@ -396,7 +234,7 @@ export function Clients() {
               {quotes
                 .filter((quote) => quote.clientId === selected.id)
                 .map((quote) => (
-                  <button key={quote.id} type="button" onClick={() => go('quotes', { quoteId: quote.id })}>
+                  <button key={quote.id} type="button" onClick={() => go('reviews', { quoteId: quote.id })}>
                     {quote.issue}
                     <span className="meta">
                       {' '}
@@ -626,7 +464,7 @@ export function Calendar() {
                 View client
               </button>
               {selected.quoteId ? (
-                <button type="button" onClick={() => go('quotes', { quoteId: selected.quoteId })}>
+                <button type="button" onClick={() => go('reviews', { quoteId: selected.quoteId })}>
                   View quote
                 </button>
               ) : null}
@@ -639,7 +477,24 @@ export function Calendar() {
 }
 
 export function Settings() {
-  const { theme, switchTheme } = useDash()
+  const { theme, switchTheme, profile, setProfile } = useDash()
+  const [saved, setSaved] = useState(false)
+  const timer = useRef(null)
+
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  const update = (patch) => {
+    setProfile(patch)
+    setSaved(true)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(() => setSaved(false), 1800)
+  }
+
+  const toggleTrade = (trade) => {
+    const next = profile.trades.includes(trade) ? profile.trades.filter((item) => item !== trade) : [...profile.trades, trade]
+    update({ trades: TRADES.filter((item) => next.includes(item)) })
+  }
+
   return (
     <>
       <header className="page-head">
@@ -649,12 +504,59 @@ export function Settings() {
         </div>
       </header>
       <div className="settings-grid">
-        <article>
-          <h2>Owner</h2>
-          <p>
-            <strong>{OWNER}</strong>
+        <article className="wide">
+          <div className="set-title">
+            <h2>Business Profile</h2>
+            {saved ? (
+              <span className="saved-badge" role="status" data-testid="saved-badge">
+                Saved
+              </span>
+            ) : null}
+          </div>
+          <p className="greet-live" data-testid="greeting-live">
+            {greeting()}, {profile.ownerName.trim() || 'there'}
           </p>
-          <p className="meta">Jet business owner desk for residential trade work.</p>
+          <div className="profile-grid">
+            <label>
+              Owner Name
+              <input data-testid="owner-name" value={profile.ownerName} autoComplete="name" onChange={(event) => update({ ownerName: event.target.value })} />
+            </label>
+            <label>
+              Business Name
+              <input data-testid="business-name" value={profile.businessName} autoComplete="organization" onChange={(event) => update({ businessName: event.target.value })} />
+            </label>
+            <label>
+              Phone Number
+              <input data-testid="owner-phone" value={profile.phone} autoComplete="tel" inputMode="tel" onChange={(event) => update({ phone: event.target.value })} />
+            </label>
+            <label>
+              Business Email
+              <input data-testid="owner-email" type="email" value={profile.email} autoComplete="email" onChange={(event) => update({ email: event.target.value })} />
+            </label>
+            <label>
+              Default Labor Rate ($/hr)
+              <input
+                data-testid="labor-rate"
+                type="number"
+                min="0"
+                step="1"
+                inputMode="numeric"
+                value={profile.laborRate}
+                onChange={(event) => update({ laborRate: event.target.value === '' ? 0 : Math.max(0, Math.round(Number(event.target.value) || 0)) })}
+              />
+            </label>
+          </div>
+          <p className="field-label">Active Trades</p>
+          <div className="trade-picks" role="group" aria-label="Active trades">
+            {TRADES.map((trade) => {
+              const on = profile.trades.includes(trade)
+              return (
+                <button key={trade} type="button" className={on ? 'chip on' : 'chip'} aria-pressed={on} onClick={() => toggleTrade(trade)}>
+                  {trade}
+                </button>
+              )
+            })}
+          </div>
         </article>
         <article>
           <h2>Appearance</h2>
@@ -669,10 +571,6 @@ export function Settings() {
           </div>
         </article>
         <article>
-          <h2>Trades</h2>
-          <p className="meta">{TRADES.join(' · ')}</p>
-        </article>
-        <article>
           <h2>Shortcuts</h2>
           <div className="shortcuts">
             <div>
@@ -681,7 +579,7 @@ export function Settings() {
             </div>
             <div>
               <span>Open a tab</span>
-              <span>1–6</span>
+              <span>1–5</span>
             </div>
             <div>
               <span>Light / dark</span>
@@ -719,18 +617,15 @@ export function CommandPalette() {
         hint: `${client.trade} · ${client.equipment[0]}`,
         run: () => go('clients', { clientId: client.id }),
       })),
-      ...quotes.map((quote) => ({
-        group: 'Quote',
-        title: quote.issue,
-        hint: `${clientById(quote.clientId).name} · ${QUOTE_LABEL[quote.status]}`,
-        run: () => go('quotes', { quoteId: quote.id }),
-      })),
-      ...walkthroughs.map((item) => ({
-        group: 'Walkthrough',
-        title: item.equipment,
-        hint: `${clientById(item.clientId).name} · ${item.trade}`,
-        run: () => go('walkthroughs', { walkId: item.id }),
-      })),
+      ...quotes.map((quote) => {
+        const walk = walkthroughs.find((item) => item.quoteId === quote.id)
+        return {
+          group: 'Review',
+          title: quote.issue,
+          hint: `${clientById(quote.clientId).name} · walkthrough · ${walk?.equipment ?? quote.trade} · ${QUOTE_LABEL[quote.status]}`,
+          run: () => go('reviews', { quoteId: quote.id }),
+        }
+      }),
       ...bookings.map((job) => ({
         group: 'Job',
         title: job.service,
@@ -786,8 +681,8 @@ export function CommandPalette() {
               setQuery(event.target.value)
               setActive(0)
             }}
-            placeholder="Search the 6 pages and trade work"
-            aria-label="Search the 6 pages and trade work"
+            placeholder="Search the 5 pages and trade work"
+            aria-label="Search the 5 pages and trade work"
           />
           <kbd>esc</kbd>
         </label>
@@ -804,7 +699,7 @@ export function CommandPalette() {
           ))}
         </div>
         <footer className="palette-foot">
-          <span>Pages, homeowners, quotes, walkthroughs, jobs</span>
+          <span>Pages, homeowners, reviews, jobs</span>
           <span>↑↓ · enter</span>
         </footer>
       </div>
