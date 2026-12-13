@@ -815,6 +815,8 @@ function extensionMime(url: string) {
 function readVideoContentType(raw: Record<string, unknown>, mediaObj: Record<string, unknown> | null, videoUrl: string) {
   const candidates = [
     raw.videoContentType,
+    raw.videoMimeType,
+    mediaObj?.videoMimeType,
     raw.contentType,
     raw.mimeType,
     raw.mime,
