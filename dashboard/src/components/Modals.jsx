@@ -6,18 +6,18 @@ import { BRAND } from '../config'
 export function LogoutModal({ open, onClose }) {
   const { signOut } = useApp()
   return (
-    <Modal open={open} onClose={onClose} title={`Log out of ${BRAND.short}?`} width={400}>
+    <Modal open={open} onClose={onClose} title={`Sign out of ${BRAND.short}?`} width={400}>
       <div className="logout-body">
         <span className="logout-ic">
           <Icon name="logout" size={26} />
         </span>
-        <p>Your projects, quotes and notes are saved.</p>
+        <p>You’ll return to the owner sign-in page.</p>
         <div className="row-btns">
           <button type="button" className="btn lg" onClick={onClose}>
             Stay signed in
           </button>
           <button type="button" className="btn solid lg" onClick={signOut}>
-            Log out
+            Sign Out
           </button>
         </div>
       </div>
@@ -26,11 +26,8 @@ export function LogoutModal({ open, onClose }) {
 }
 
 const SHORTCUTS = [
-  { keys: ['⌘', 'K'], label: 'Command palette — pages, actions, deals' },
-  { keys: ['1', '–', '9'], label: 'Go to a page in the dock' },
-  { keys: ['D'], label: 'New deal' },
-  { keys: ['L'], label: 'Add lead' },
-  { keys: ['N'], label: 'New quote' },
+  { keys: ['⌘', 'K'], label: 'Command palette — pages, calls, and quotes' },
+  { keys: ['1', '–', '6'], label: 'Go to an owner page' },
   { keys: ['T'], label: 'Toggle light / dark' },
   { keys: ['?'], label: 'Show this list' },
   { keys: ['Esc'], label: 'Close any dialog' },
