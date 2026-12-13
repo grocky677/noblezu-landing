@@ -3,15 +3,61 @@
  * Both apps are same-origin, so a submission written here shows up on `/dashboard/`.
  *
  * Storage:
- * - `jet_live_submissions_v1` — real free-quote submissions
- * - `jet_owner_profile` — owner settings (name, shop, trades, labor rate)
+ * - `jet_live_submissions_v1` — quote page and the demo owner (`ownerId=demo`)
+ * - `jet_live_submissions_v1:<ownerId>` — any other signed-in owner
+ * - `jet_owner_profile` / `jet_owner_profile:<ownerId>` — settings, same split
  * - `BroadcastChannel('jet-live-intake')` — wake an already-open dashboard tab
+ *
+ * The public quote page never binds an owner, so it keeps writing the demo keys.
  */
 
 export const SUBMISSIONS_KEY = "jet_live_submissions_v1";
 export const PROFILE_KEY = "jet_owner_profile";
 export const CHANNEL_NAME = "jet-live-intake";
 export const VISUAL_INTAKE_API = "https://visual-intake-demo.onrender.com/api/dashboard/estimates";
+
+export type OwnerSession = {
+  token?: string;
+  ownerId?: string;
+  ownerName?: string;
+  email?: string;
+};
+
+const scope = {
+  bound: false,
+  ownerId: "demo",
+  token: "",
+  ownerName: "",
+  email: "",
+};
+
+function activeOwnerId() {
+  const ownerId = scope.ownerId.trim();
+  return ownerId || "demo";
+}
+
+/** Demo keeps the original keys so `/quote` and the demo desk still share one inbox. */
+function scopedStorageKey(base: string) {
+  const ownerId = activeOwnerId();
+  if (!scope.bound || ownerId === "demo") return base;
+  return `${base}:${encodeURIComponent(ownerId)}`;
+}
+
+function submissionsStorageKey() {
+  return scopedStorageKey(SUBMISSIONS_KEY);
+}
+
+function profileStorageKey() {
+  return scopedStorageKey(PROFILE_KEY);
+}
+
+function estimatesCollectionUrl() {
+  return `${VISUAL_INTAKE_API}?ownerId=${encodeURIComponent(activeOwnerId())}`;
+}
+
+function estimateItemUrl(id: string) {
+  return `${VISUAL_INTAKE_API}/${encodeURIComponent(id)}?ownerId=${encodeURIComponent(activeOwnerId())}`;
+}
 
 export const TRADES = ["HVAC", "Plumbing", "Roofing", "Auto Detailing", "Home Services"] as const;
 
@@ -156,7 +202,7 @@ function readSubmission(value: unknown): Submission | null {
 function loadFromStorage(): Submission[] {
   if (!canUseStorage()) return [];
   try {
-    const raw = localStorage.getItem(SUBMISSIONS_KEY);
+    const raw = localStorage.getItem(submissionsStorageKey());
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -209,7 +255,7 @@ function persist(list: Submission[]) {
   let failure: unknown;
   for (const attempt of attempts) {
     try {
-      localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(attempt));
+      localStorage.setItem(submissionsStorageKey(), JSON.stringify(attempt));
       saved = attempt;
       break;
     } catch (error) {
@@ -232,11 +278,21 @@ function reloadSnapshot() {
   notify();
 }
 
+/** Dashboard startup. The quote page does not call this, so its keys stay on the demo inbox. */
+export function bindOwnerIntake(session?: OwnerSession | null) {
+  scope.bound = true;
+  scope.ownerId = typeof session?.ownerId === "string" && session.ownerId.trim() ? session.ownerId.trim() : "demo";
+  scope.token = typeof session?.token === "string" ? session.token : "";
+  scope.ownerName = typeof session?.ownerName === "string" ? session.ownerName : "";
+  scope.email = typeof session?.email === "string" ? session.email : "";
+  reloadSnapshot();
+}
+
 if (typeof window !== "undefined") {
   // Defer the read. Touching localStorage inside the other document's
   // storage event deadlocks the quote page and the dashboard.
   window.addEventListener("storage", (event) => {
-    if (event.key !== null && event.key !== SUBMISSIONS_KEY) return;
+    if (event.key !== null && event.key !== submissionsStorageKey()) return;
     window.setTimeout(reloadSnapshot, 0);
   });
   if (typeof BroadcastChannel !== "undefined") {
@@ -443,42 +499,56 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
   };
 }
 
-function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) {
+function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, authorize = false) {
   if (typeof fetch !== "function") return;
+  const headers: Record<string, string> = {};
+  if (authorize && scope.token) headers.Authorization = `Bearer ${scope.token}`;
+  if (body !== undefined) headers["Content-Type"] = "application/json";
   const init: RequestInit = { method };
-  if (body !== undefined) {
-    init.headers = { "Content-Type": "application/json" };
-    init.body = JSON.stringify(body);
-  }
+  if (Object.keys(headers).length > 0) init.headers = headers;
+  if (body !== undefined) init.body = JSON.stringify(body);
   void fetch(url, init).catch(() => {
     /* Render cold start or offline — the local copy still stands */
   });
 }
 
 export function publishEstimate(submission: Submission) {
-  sendEstimate(VISUAL_INTAKE_API, "POST", toDashboardEstimate(submission));
+  const estimate = toDashboardEstimate(submission);
+  if (scope.bound) {
+    sendEstimate(VISUAL_INTAKE_API, "POST", { ...estimate, ownerId: activeOwnerId() }, true);
+    return;
+  }
+  sendEstimate(VISUAL_INTAKE_API, "POST", estimate);
 }
 
 export function patchEstimate(submission: Submission) {
   const estimate = toDashboardEstimate(submission);
-  sendEstimate(`${VISUAL_INTAKE_API}/${encodeURIComponent(submission.id)}`, "PATCH", {
-    status: estimate.status,
-    lineItems: estimate.lineItems,
-    total: estimate.total,
-    ownerNote: estimate.ownerNote,
-    approvedAt: estimate.approvedAt,
-  });
+  sendEstimate(
+    estimateItemUrl(submission.id),
+    "PATCH",
+    {
+      status: estimate.status,
+      lineItems: estimate.lineItems,
+      total: estimate.total,
+      ownerNote: estimate.ownerNote,
+      approvedAt: estimate.approvedAt,
+      ownerId: activeOwnerId(),
+    },
+    true,
+  );
 }
 
 export function deleteRemoteEstimates() {
-  sendEstimate(VISUAL_INTAKE_API, "DELETE");
+  sendEstimate(estimatesCollectionUrl(), "DELETE", undefined, true);
 }
 
 /** Null means the request failed. An empty array is a real empty desk. */
 export async function fetchRemoteEstimates(): Promise<Submission[] | null> {
   if (typeof fetch !== "function") return null;
   try {
-    const response = await fetch(VISUAL_INTAKE_API, { cache: "no-store" });
+    const headers: Record<string, string> = {};
+    if (scope.token) headers.Authorization = `Bearer ${scope.token}`;
+    const response = await fetch(estimatesCollectionUrl(), { cache: "no-store", headers });
     if (!response.ok) return null;
     const data = (await response.json()) as { estimates?: unknown };
     if (!data || !Array.isArray(data.estimates)) return null;
@@ -506,14 +576,25 @@ function sanitizeProfile(value: Partial<OwnerProfile> | null | undefined): Owner
   };
 }
 
+function freshProfile(): OwnerProfile {
+  const personal = scope.bound && activeOwnerId() !== "demo";
+  return {
+    ...DEFAULT_PROFILE,
+    trades: [...DEFAULT_PROFILE.trades],
+    ownerName: personal ? scope.ownerName.slice(0, 80) : DEFAULT_PROFILE.ownerName,
+    email: personal ? scope.email.slice(0, 120) : DEFAULT_PROFILE.email,
+  };
+}
+
 export function loadProfile(): OwnerProfile {
-  if (!canUseStorage()) return { ...DEFAULT_PROFILE, trades: [...DEFAULT_PROFILE.trades] };
+  const fallback = freshProfile();
+  if (!canUseStorage()) return fallback;
   try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) return { ...DEFAULT_PROFILE, trades: [...DEFAULT_PROFILE.trades] };
+    const raw = localStorage.getItem(profileStorageKey());
+    if (!raw) return fallback;
     return sanitizeProfile(JSON.parse(raw) as Partial<OwnerProfile>);
   } catch {
-    return { ...DEFAULT_PROFILE, trades: [...DEFAULT_PROFILE.trades] };
+    return fallback;
   }
 }
 
@@ -521,7 +602,7 @@ export function saveProfile(profile: OwnerProfile) {
   const clean = sanitizeProfile(profile);
   if (canUseStorage()) {
     try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
+      localStorage.setItem(profileStorageKey(), JSON.stringify(clean));
     } catch {
       /* keep the in-memory edit even if storage is full */
     }
@@ -532,7 +613,7 @@ export function saveProfile(profile: OwnerProfile) {
 export function clearSubmissions() {
   if (canUseStorage()) {
     try {
-      localStorage.removeItem(SUBMISSIONS_KEY);
+      localStorage.removeItem(submissionsStorageKey());
     } catch {
       /* ignore */
     }

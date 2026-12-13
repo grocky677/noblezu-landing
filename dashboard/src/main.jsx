@@ -6,11 +6,15 @@ import '@fontsource/inter/600.css'
 import '@fontsource/inter/700.css'
 import './styles/theme.css'
 import './styles/app.css'
+import { bindOwnerIntake } from '../../src/liveIntake.ts'
 import App from './App.jsx'
-import { requireOwnerSession } from './auth'
+import { readOwnerSession, requireOwnerSession } from './auth'
 import { BRAND } from './config'
 
 document.title = BRAND.title
+
+const session = readOwnerSession()
+if (session) bindOwnerIntake(session)
 
 if (requireOwnerSession()) {
   createRoot(document.getElementById('root')).render(
