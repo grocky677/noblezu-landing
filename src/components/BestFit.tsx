@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { GravityWell } from "./GravityWell";
+import { RouteLink } from "../router";
 import { useReducedMotion } from "../useReducedMotion";
 
 const CATEGORIES = [
@@ -8,6 +9,15 @@ const CATEGORIES = [
   { title: "Roofing", body: "Storm damage, shingle wear, flashing & full replacements" },
   { title: "Auto Detailing", body: "Paint correction, ceramic coating & interior restorations" },
   { title: "Home Services", body: "Electrical, garage doors, remodeling & general trades" },
+] as const;
+
+const SHOP_COPY =
+  "A homeowner describes a noise. Someone still drives across town. The diagnosis takes ten minutes, and the truck was never the right first tool. They open your link, point the camera, and Jet prices the job from your book. The quote stays held until you approve it. Then the message goes out.";
+
+const POINTS = [
+  { n: "24/7", l: "Lead capture", s: "The phone can answer when the shop cannot." },
+  { n: "0", l: "Look-only rolls", s: "The aim is a quote before the van leaves." },
+  { n: "1", l: "Package", s: "Intake, desk, quote, and follow-up." },
 ] as const;
 
 export function BestFit() {
@@ -40,14 +50,29 @@ export function BestFit() {
   }, [reduced]);
 
   return (
-    <section className="best-fit" id="best-fit" ref={sectionRef} aria-labelledby="best-fit-heading" data-testid="best-fit">
+    <section className="best-fit" id="best-fit" ref={sectionRef} aria-labelledby="shop-heading" data-testid="best-fit">
       <div className="best-fit-pin">
         <GravityWell />
         <div className="wrap best-fit-copy">
-          <p className="eyebrow">Industries</p>
-          <h2 id="best-fit-heading" className="best-fit-title">
-            BEST FIT FOR
+          <p className="eyebrow">03 / The shop</p>
+          <h2 id="shop-heading" className="shop-title">
+            Stop sending trucks just to look.
           </h2>
+          <p className="shop-copy">{SHOP_COPY}</p>
+          <dl className="shop-stats">
+            {POINTS.map((point) => (
+              <div key={point.l}>
+                <dt>
+                  <span>{point.n}</span>
+                  {point.l}
+                </dt>
+                <dd>{point.s}</dd>
+              </div>
+            ))}
+          </dl>
+          <h3 id="best-fit-heading" className="best-fit-title">
+            BEST FIT FOR
+          </h3>
         </div>
         <div className="best-fit-viewport">
           <div className={shown ? "best-fit-track is-in" : "best-fit-track"}>
@@ -58,6 +83,11 @@ export function BestFit() {
               </article>
             ))}
           </div>
+        </div>
+        <div className="shop-actions">
+          <RouteLink className="btn btn-light" href="/demo">
+            Book a Demo <span aria-hidden="true">→</span>
+          </RouteLink>
         </div>
       </div>
     </section>
