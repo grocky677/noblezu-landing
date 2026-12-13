@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { clearOwnerSession } from '../auth'
 import {
   TRADES,
   approveSubmission,
+  cleanNarrative,
   clearSubmissions,
   fetchRemoteEstimates,
   getSubmissionsSnapshot,
@@ -24,14 +25,14 @@ const NAV = [
   { id: 'settings', label: 'Settings' },
 ]
 
-const KEYFRAMES = [
-  { id: 'arrival', time: '0:00', label: 'Arrival' },
-  { id: 'equipment', time: '0:12', label: 'Equipment' },
-  { id: 'issue', time: '0:28', label: 'Issue' },
-  { id: 'safety', time: '0:41', label: 'Safety' },
-]
-
 const EMPTY_QUOTES = 'No pending quotes yet — new visual intake submissions from your quote link will appear here automatically.'
+
+const DEFAULT_CHAPTERS = [
+  { id: 'arrival', label: 'Arrival', seconds: 0 },
+  { id: 'equipment', label: 'Equipment', seconds: 12 },
+  { id: 'issue', label: 'Issue', seconds: 28 },
+  { id: 'safety', label: 'Safety', seconds: 41 },
+]
 
 function viewFromHash() {
   const id = window.location.hash.replace(/^#\/?/, '').split('?')[0]
@@ -77,12 +78,6 @@ function whenLabel(value) {
   return date.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
-function formatBytes(size) {
-  if (!size) return ''
-  if (size < 1024 * 1024) return `${Math.max(1, Math.round(size / 1024))} KB`
-  return `${(size / (1024 * 1024)).toFixed(1)} MB`
-}
-
 function shopName(profile, submission) {
   return submission?.businessName || profile.businessName || 'Your shop'
 }
@@ -97,6 +92,121 @@ function statusClass(status) {
   if (status === 'approved') return 'is-approved'
   if (status === 'hold') return 'is-hold'
   return 'is-pending'
+}
+
+function leadSummary(submission) {
+  const headline = submission.overview?.headline
+  if (typeof headline === 'string' && headline.trim()) return headline.trim()
+  return cleanNarrative(submission.summary || submission.issue)
+}
+
+function clock(seconds) {
+  const total = Math.max(0, Math.round(Number(seconds) || 0))
+  const minutes = Math.floor(total / 60)
+  const remain = total % 60
+  return `${minutes}:${String(remain).padStart(2, '0')}`
+}
+
+function readStamp(value) {
+  if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value
+  if (typeof value !== 'string') return null
+  const text = value.trim()
+  if (/^\d+(\.\d+)?$/.test(text)) return Number(text)
+  const parts = text.split(':')
+  if (parts.length < 2 || parts.length > 3) return null
+  const nums = parts.map((part) => Number(part))
+  if (nums.some((num) => !Number.isFinite(num) || num < 0)) return null
+  if (parts.length === 2) return nums[0] * 60 + nums[1]
+  return nums[0] * 3600 + nums[1] * 60 + nums[2]
+}
+
+function photoSrc(value) {
+  if (typeof value !== 'string') return ''
+  const trimmed = value.trim()
+  if (trimmed.startsWith('data:image/')) return trimmed
+  if (/^https:\/\//i.test(trimmed) && !/\.(mp4|webm|mov|m4v|ogg)(\?|#|$)/i.test(trimmed)) return trimmed
+  return ''
+}
+
+function videoSource(estimate) {
+  const media = estimate?.media
+  const nested = media && typeof media.videoUrl === 'string' ? media.videoUrl : ''
+  const candidates = [estimate?.videoUrl, nested, estimate?.recordingUrl]
+  for (const candidate of candidates) {
+    if (typeof candidate === 'string' && /^https:\/\//i.test(candidate.trim())) return candidate.trim()
+  }
+  return ''
+}
+
+function asChapter(entry, index) {
+  if (typeof entry === 'string') {
+    const label = entry.trim()
+    if (!label) return null
+    const known = DEFAULT_CHAPTERS.find((item) => item.label.toLowerCase() === label.toLowerCase())
+    return { id: `chapter-${index}`, label, seconds: known ? known.seconds : 0 }
+  }
+  if (!entry || typeof entry !== 'object') return null
+  const label = [entry.label, entry.title, entry.name].find((value) => typeof value === 'string' && value.trim()) || ''
+  const seconds = readStamp(entry.timestampSec ?? entry.seconds ?? entry.t ?? entry.time ?? entry.start)
+  const known = DEFAULT_CHAPTERS.find((item) => item.label.toLowerCase() === label.trim().toLowerCase())
+  if (!label.trim() && seconds == null) return null
+  return {
+    id: typeof entry.id === 'string' && entry.id.trim() ? entry.id.trim() : `chapter-${index}`,
+    label: label.trim() || known?.label || `Chapter ${index + 1}`,
+    seconds: seconds ?? known?.seconds ?? 0,
+  }
+}
+
+function chaptersFor(estimate, hasVideo) {
+  if (!hasVideo) return []
+  const nested = estimate?.media && Array.isArray(estimate.media.chapters) ? estimate.media.chapters : null
+  const own = Array.isArray(estimate?.chapters) && estimate.chapters.length ? estimate.chapters : null
+  const raw = own || (nested && nested.length ? nested : null)
+  if (!raw) return DEFAULT_CHAPTERS
+  const chapters = raw.map((entry, index) => asChapter(entry, index)).filter(Boolean)
+  return chapters.length ? chapters : DEFAULT_CHAPTERS
+}
+
+function asPhoto(entry) {
+  if (typeof entry === 'string') {
+    const url = photoSrc(entry)
+    return url ? { url, label: 'Captured photo', timestampSec: null } : null
+  }
+  if (!entry || typeof entry !== 'object') return null
+  const type = typeof entry.type === 'string' ? entry.type.toLowerCase() : ''
+  if (type.includes('video') || type.includes('recording')) return null
+  const url = photoSrc(entry.url) || photoSrc(entry.dataUrl) || photoSrc(entry.src) || photoSrc(entry.image)
+  if (!url) return null
+  const label = [entry.label, entry.title, entry.name, entry.caption].find((value) => typeof value === 'string' && value.trim())
+  return {
+    url,
+    label: label ? label.trim() : 'Captured photo',
+    timestampSec: readStamp(entry.timestampSec ?? entry.seconds ?? entry.t ?? entry.time ?? entry.timestamp),
+  }
+}
+
+function photosFor(estimate) {
+  const nested = estimate?.media && Array.isArray(estimate.media.photos) ? estimate.media.photos : null
+  const frames = Array.isArray(estimate?.frames) ? estimate.frames : null
+  const own = Array.isArray(estimate?.photos) && estimate.photos.length ? estimate.photos : null
+  const raw = own || (nested && nested.length ? nested : null) || (frames && frames.length ? frames : null) || []
+  const photos = []
+  const seen = new Set()
+  for (const entry of raw) {
+    const photo = asPhoto(entry)
+    if (!photo || seen.has(photo.url)) continue
+    seen.add(photo.url)
+    photos.push(photo)
+  }
+  if (photos.length) return photos
+  const media = estimate?.media
+  if (media?.kind === 'photo' && photoSrc(media.dataUrl)) {
+    return [{ url: media.dataUrl, label: media.name || 'Customer photo', timestampSec: null }]
+  }
+  if (media?.kind === 'video' && typeof media.thumbnailDataUrl === 'string' && media.thumbnailDataUrl.startsWith('data:image/')) {
+    return [{ url: media.thumbnailDataUrl, label: 'Captured frame', timestampSec: null }]
+  }
+  return photos
 }
 
 function mergeIntake(local, remote) {
@@ -358,7 +468,7 @@ function Lead({ submission, onReview }) {
           <strong>{submission.name}</strong>
           <span className="od-pill">{submission.trade}</span>
         </div>
-        <p>{submission.issue}</p>
+        <p>{leadSummary(submission)}</p>
         <small className="od-meta">
           {submission.address} · {submission.phone}
         </small>
@@ -395,7 +505,7 @@ function Reviews({ submissions, onReview }) {
                     {statusLabel(item.status)}
                   </span>
                 </div>
-                <p>{item.issue}</p>
+                <p>{leadSummary(item)}</p>
                 <small className="od-meta">
                   {item.trade} · {item.equipment} · {whenLabel(item.createdAt)}
                 </small>
@@ -612,11 +722,239 @@ function Settings({ profile, onChange, onClear }) {
   )
 }
 
+function hasOverview(overview) {
+  if (!overview || typeof overview !== 'object') return false
+  return Boolean(
+    overview.headline ||
+      overview.problemSummary ||
+      overview.recommendedAction ||
+      overview.affectedAreas?.length ||
+      overview.keyFindings?.length,
+  )
+}
+
+function OverviewPanel({ submission }) {
+  const overview = hasOverview(submission.overview) ? submission.overview : null
+  const fallback = cleanNarrative(submission.summary || submission.issue)
+  return (
+    <>
+      {overview ? (
+        <section className="od-analysis" data-testid="professional-overview">
+          {overview.headline ? <h3 className="od-headline">{overview.headline}</h3> : null}
+          {overview.problemSummary ? <p className="od-problem">{overview.problemSummary}</p> : null}
+          {overview.affectedAreas?.length ? (
+            <div>
+              <p className="od-label">Affected Areas</p>
+              <div className="od-pills" data-testid="affected-areas">
+                {overview.affectedAreas.map((area) => (
+                  <span key={area}>{area}</span>
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {overview.keyFindings?.length ? (
+            <div>
+              <p className="od-label">Key Findings</p>
+              <ul className="od-findings" data-testid="key-findings">
+                {overview.keyFindings.map((finding) => (
+                  <li key={finding}>{finding}</li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {overview.recommendedAction ? (
+            <div className="od-next" data-testid="recommended-action">
+              <p className="od-label">Recommended Next Step</p>
+              <p>{overview.recommendedAction}</p>
+            </div>
+          ) : null}
+        </section>
+      ) : (
+        <section className="od-fallback" data-testid="issue-fallback">
+          <p className="od-label">Issue</p>
+          <p>{fallback}</p>
+        </section>
+      )}
+      <dl className="od-facts">
+        <dt>Homeowner</dt>
+        <dd>{submission.name}</dd>
+        <dt>Phone</dt>
+        <dd>{submission.phone}</dd>
+        <dt>Email</dt>
+        <dd>{submission.email}</dd>
+        <dt>Address</dt>
+        <dd>{submission.address}</dd>
+        <dt>Trade</dt>
+        <dd>{submission.trade}</dd>
+        <dt>Equipment</dt>
+        <dd>{submission.equipment}</dd>
+        <dt>Status</dt>
+        <dd>
+          <span className={`od-status ${statusClass(submission.status)}`}>{statusLabel(submission.status)}</span>
+        </dd>
+      </dl>
+    </>
+  )
+}
+
+function PhotoLightbox({ photo, onClose }) {
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [onClose])
+
+  return (
+    <div className="od-lightbox" role="dialog" aria-modal="true" aria-label={photo.label || 'Captured photo'} data-testid="photo-lightbox" onClick={onClose}>
+      <div className="od-lightbox-card" onClick={(event) => event.stopPropagation()}>
+        <button type="button" className="od-close" onClick={onClose}>
+          Close
+        </button>
+        <img src={photo.url} alt={photo.label || 'Captured photo'} />
+        <p>
+          <strong>{photo.label || 'Captured photo'}</strong>
+          {photo.timestampSec != null ? <span>{clock(photo.timestampSec)}</span> : null}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function CallMedia({ submission }) {
+  const videoRef = useRef(null)
+  const pendingSeek = useRef(null)
+  const videoUrl = videoSource(submission)
+  const chapters = useMemo(() => chaptersFor(submission, Boolean(videoUrl)), [submission, videoUrl])
+  const photos = useMemo(() => photosFor(submission), [submission])
+  const [active, setActive] = useState(0)
+  const [photo, setPhoto] = useState(null)
+  const [failureUrl, setFailureUrl] = useState('')
+  const broken = Boolean(videoUrl) && failureUrl === videoUrl
+  const poster = photos[0]?.url || ''
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !chapters.length) return undefined
+    const onTime = () => {
+      const now = video.currentTime || 0
+      if (pendingSeek.current != null) {
+        if (Math.abs(now - pendingSeek.current) > 0.35) return
+        pendingSeek.current = null
+      }
+      let index = 0
+      chapters.forEach((chapter, chapterIndex) => {
+        if (now + 0.05 >= chapter.seconds) index = chapterIndex
+      })
+      setActive((current) => (current === index ? current : index))
+    }
+    video.addEventListener('timeupdate', onTime)
+    video.addEventListener('seeked', onTime)
+    return () => {
+      video.removeEventListener('timeupdate', onTime)
+      video.removeEventListener('seeked', onTime)
+    }
+  }, [chapters, videoUrl])
+
+  const seekChapter = (chapter, index) => {
+    setActive(index)
+    const video = videoRef.current
+    if (!video) return
+    const stamp = Number(chapter.seconds) || 0
+    pendingSeek.current = stamp
+    const play = () => {
+      const pending = video.play()
+      if (pending && typeof pending.catch === 'function') pending.catch(() => {})
+    }
+    const apply = () => {
+      video.currentTime = stamp
+      play()
+    }
+    if (video.readyState >= 1) {
+      apply()
+      return
+    }
+    video.addEventListener('loadedmetadata', apply, { once: true })
+    play()
+  }
+
+  return (
+    <div className="od-call-media" data-testid="call-media">
+      {videoUrl ? (
+        <div className="od-player">
+          {broken ? (
+            <div className="od-player-empty" role="status">
+              <p>This recording could not be loaded. Refresh the lead and try the video again.</p>
+            </div>
+          ) : (
+            <video
+              ref={videoRef}
+              controls
+              playsInline
+              preload="metadata"
+              src={videoUrl}
+              poster={poster || undefined}
+              data-testid="call-video"
+              aria-label="Call recording"
+              onError={(event) => {
+                const mediaError = event.currentTarget.error
+                if (!mediaError || mediaError.code === 1) return
+                setFailureUrl(videoUrl)
+              }}
+            />
+          )}
+          {submission.hasAudio !== false ? (
+            <p className="od-audio-badge" data-testid="audio-badge">
+              Includes customer + AI voice audio
+            </p>
+          ) : null}
+          <div className="od-timeline" data-testid="keyframe-timeline">
+            {chapters.map((chapter, index) => (
+              <button
+                key={chapter.id}
+                type="button"
+                data-testid={`chapter-${chapter.id}`}
+                aria-current={index === active ? 'true' : undefined}
+                onClick={() => seekChapter(chapter, index)}
+              >
+                <span>{clock(chapter.seconds)}</span>
+                <strong>{chapter.label}</strong>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <div className="od-player-empty" data-testid="no-video">
+          <p>No video recording was saved for this call.</p>
+        </div>
+      )}
+      {photos.length ? (
+        <section className="od-photos" data-testid="photo-gallery">
+          <h3>Captured Photos</h3>
+          <div className="od-photo-grid">
+            {photos.map((item, index) => (
+              <button key={`${item.label}-${index}`} type="button" className="od-photo" onClick={() => setPhoto(item)}>
+                <img src={item.url} alt={item.label} />
+                <span>{item.label}</span>
+                {item.timestampSec != null ? <time>{clock(item.timestampSec)}</time> : null}
+              </button>
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {photo ? <PhotoLightbox photo={photo} onClose={() => setPhoto(null)} /> : null}
+    </div>
+  )
+}
+
 function Drawer({ submission, onClose, onApproved, onHeld }) {
   const [tab, setTab] = useState('overview')
   const [lines, setLines] = useState(() => submission.lines.map((line) => ({ ...line })))
   const [note, setNote] = useState(submission.note)
-  const [frame, setFrame] = useState(KEYFRAMES[0].id)
 
   useEffect(() => {
     const onKey = (event) => {
@@ -632,8 +970,6 @@ function Drawer({ submission, onClose, onApproved, onHeld }) {
     ['scope', 'Scope of Work'],
     ['estimate', 'Estimate'],
   ]
-  const activeFrame = KEYFRAMES.find((item) => item.id === frame) ?? KEYFRAMES[0]
-  const still = submission.media.kind === 'photo' ? submission.media.dataUrl : submission.media.kind === 'video' ? submission.media.thumbnailDataUrl : ''
 
   return (
     <>
@@ -656,55 +992,13 @@ function Drawer({ submission, onClose, onApproved, onHeld }) {
           ))}
         </div>
         <div className="od-drawer-body" role="tabpanel">
-          {tab === 'overview' ? (
-            <dl className="od-facts">
-              <dt>Homeowner</dt>
-              <dd>{submission.name}</dd>
-              <dt>Phone</dt>
-              <dd>{submission.phone}</dd>
-              <dt>Email</dt>
-              <dd>{submission.email}</dd>
-              <dt>Address</dt>
-              <dd>{submission.address}</dd>
-              <dt>Trade</dt>
-              <dd>{submission.trade}</dd>
-              <dt>Equipment</dt>
-              <dd>{submission.equipment}</dd>
-              <dt>Issue</dt>
-              <dd>{submission.issue}</dd>
-              <dt>Status</dt>
-              <dd>
-                <span className={`od-status ${statusClass(submission.status)}`}>
-                  {statusLabel(submission.status)}
-                </span>
-              </dd>
-            </dl>
-          ) : null}
-          {tab === 'media' ? (
-            <div>
-              {still ? <img className="od-shot" src={still} alt="" /> : <InspectionFrame submission={submission} frame={activeFrame} />}
-              {submission.media.kind === 'video' ? (
-                <p className="od-hint">
-                  Video attached: {submission.media.name}
-                  {submission.media.size ? ` · ${formatBytes(submission.media.size)}` : ''}. Playback stays on the homeowner’s device. This
-                  timeline is the inspection still.
-                </p>
-              ) : null}
-              <div className="od-timeline" data-testid="keyframe-timeline">
-                {KEYFRAMES.map((item) => (
-                  <button key={item.id} type="button" aria-current={item.id === activeFrame.id ? 'true' : undefined} onClick={() => setFrame(item.id)}>
-                    <span>{item.time}</span>
-                    <strong>{item.label}</strong>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
+          {tab === 'overview' ? <OverviewPanel submission={submission} /> : null}
+          {tab === 'media' ? <CallMedia submission={submission} /> : null}
           {tab === 'scope' ? (
             <div className="od-scope">
               <div>
                 <h3>Submitted issue</h3>
-                <blockquote>{submission.issue}</blockquote>
+                <blockquote>{submission.overview?.problemSummary || cleanNarrative(submission.summary || submission.issue)}</blockquote>
               </div>
               <div>
                 <h3>Equipment</h3>
@@ -740,24 +1034,6 @@ function Drawer({ submission, onClose, onApproved, onHeld }) {
         </div>
       </aside>
     </>
-  )
-}
-
-function InspectionFrame({ submission, frame }) {
-  return (
-    <div className="od-frame" data-testid="inspection-frame">
-      <svg viewBox="0 0 96 96" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-        <path d="M8 18V8h10M78 8h10v10M88 78v10H78M18 88H8V78" />
-        <rect x="28" y="22" width="40" height="54" rx="4" />
-        <path d="M34 32h28M34 40h28M34 48h28M40 62h16" />
-        <path d="M48 70c4 0 6-3 6-3s-2 8-6 8-6-8-6-8 2 3 6 3Z" />
-      </svg>
-      <p>Visual inspection frame</p>
-      <strong>{submission.equipment}</strong>
-      <span className="od-meta">
-        {frame.time} · {frame.label}
-      </span>
-    </div>
   )
 }
 

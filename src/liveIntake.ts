@@ -84,6 +84,26 @@ export type MediaAttachment =
   | { kind: "photo"; name: string; dataUrl: string }
   | { kind: "video"; name: string; mime: string; size: number; thumbnailDataUrl?: string };
 
+export type CallChapter = {
+  id: string;
+  label: string;
+  seconds: number;
+};
+
+export type CallPhoto = {
+  url: string;
+  label: string;
+  timestampSec: number | null;
+};
+
+export type CallOverview = {
+  headline: string;
+  problemSummary: string;
+  affectedAreas: string[];
+  keyFindings: string[];
+  recommendedAction: string;
+};
+
 export type Submission = {
   id: string;
   createdAt: string;
@@ -100,6 +120,16 @@ export type Submission = {
   note: string;
   laborRate: number;
   media: MediaAttachment;
+  /** Resolved playback URL: videoUrl, media.videoUrl, or recordingUrl. */
+  videoUrl?: string;
+  recordingUrl?: string;
+  chapters?: CallChapter[];
+  photos?: CallPhoto[];
+  frames?: CallPhoto[];
+  overview?: CallOverview;
+  summary?: string;
+  /** False only when the recording explicitly has no customer / AI audio. */
+  hasAudio?: boolean;
   approvedAt?: string;
   scheduledFor?: string;
   businessName?: string;
@@ -177,26 +207,29 @@ function readSubmission(value: unknown): Submission | null {
   if (item.status !== "pending" && item.status !== "approved" && item.status !== "hold") return null;
   if (typeof item.name !== "string" || typeof item.issue !== "string") return null;
   const scope = Array.isArray(item.scope) ? item.scope.filter((step) => typeof step === "string") : [];
-  return {
-    id: item.id,
-    createdAt: asString(item.createdAt) || new Date().toISOString(),
-    status: item.status,
-    trade: asString(item.trade) || "Home Services",
-    name: item.name,
-    phone: asString(item.phone),
-    email: asString(item.email),
-    address: asString(item.address),
-    equipment: asString(item.equipment),
-    issue: item.issue,
-    scope,
-    lines: readLines(item.lines),
-    note: asString(item.note),
-    laborRate: Number.isFinite(Number(item.laborRate)) ? Number(item.laborRate) : DEFAULT_PROFILE.laborRate,
-    media: readMedia(item.media),
-    ...(asString(item.approvedAt) ? { approvedAt: asString(item.approvedAt) } : {}),
-    ...(asString(item.scheduledFor) ? { scheduledFor: asString(item.scheduledFor) } : {}),
-    ...(asString(item.businessName) ? { businessName: asString(item.businessName) } : {}),
-  };
+  return withCallMedia(
+    {
+      id: item.id,
+      createdAt: asString(item.createdAt) || new Date().toISOString(),
+      status: item.status,
+      trade: asString(item.trade) || "Home Services",
+      name: item.name,
+      phone: asString(item.phone),
+      email: asString(item.email),
+      address: asString(item.address),
+      equipment: asString(item.equipment),
+      issue: item.issue,
+      scope,
+      lines: readLines(item.lines),
+      note: asString(item.note),
+      laborRate: Number.isFinite(Number(item.laborRate)) ? Number(item.laborRate) : DEFAULT_PROFILE.laborRate,
+      media: readMedia(item.media),
+      ...(asString(item.approvedAt) ? { approvedAt: asString(item.approvedAt) } : {}),
+      ...(asString(item.scheduledFor) ? { scheduledFor: asString(item.scheduledFor) } : {}),
+      ...(asString(item.businessName) ? { businessName: asString(item.businessName) } : {}),
+    },
+    item,
+  );
 }
 
 function loadFromStorage(): Submission[] {
@@ -231,21 +264,24 @@ function broadcast() {
 }
 
 function slimMedia(submission: Submission): Submission {
-  if (submission.media.kind === "photo") {
-    return { ...submission, media: { kind: "none" } };
+  const photos = submission.photos?.filter((photo) => !photo.url.startsWith("data:"));
+  const next: Submission =
+    photos && submission.photos && photos.length !== submission.photos.length ? { ...submission, photos } : submission;
+  if (next.media.kind === "photo") {
+    return { ...next, media: { kind: "none" } };
   }
-  if (submission.media.kind === "video") {
+  if (next.media.kind === "video") {
     return {
-      ...submission,
+      ...next,
       media: {
         kind: "video",
-        name: submission.media.name,
-        mime: submission.media.mime,
-        size: submission.media.size,
+        name: next.media.name,
+        mime: next.media.mime,
+        size: next.media.size,
       },
     };
   }
-  return submission;
+  return next;
 }
 
 function persist(list: Submission[]) {
@@ -379,6 +415,266 @@ function isMediaRef(value: string) {
   return value.startsWith("data:image/") || /^https?:\/\//i.test(value);
 }
 
+/** Drop the repeated "Saved frames: Customer photo, …" tail from older intake text. */
+export function cleanNarrative(value: string) {
+  const withoutFrames = value.replace(/\s*Saved frames:[\s\S]*$/i, "");
+  const trimmed = withoutFrames === value ? withoutFrames : withoutFrames.replace(/[\s|—–-]+$/g, "");
+  return trimmed.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function httpsMediaUrl(value: unknown) {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  return /^https:\/\//i.test(trimmed) ? trimmed : "";
+}
+
+function looksLikeVideoFile(url: string) {
+  return /\.(mp4|webm|mov|m4v|ogg)(\?|#|$)/i.test(url);
+}
+
+function photoUrl(value: unknown) {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (trimmed.startsWith("data:image/")) return trimmed;
+  if (/^https:\/\//i.test(trimmed) && !looksLikeVideoFile(trimmed)) return trimmed;
+  return "";
+}
+
+function imageRef(value: unknown) {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (trimmed.startsWith("data:image/")) return trimmed;
+  if (/^https:\/\//i.test(trimmed) && /\.(png|jpe?g|gif|webp|avif|svg)(\?|#|$)/i.test(trimmed)) return trimmed;
+  return "";
+}
+
+function readSeconds(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  if (typeof value !== "string") return null;
+  const text = value.trim();
+  if (!text) return null;
+  if (/^\d+(\.\d+)?$/.test(text)) return Number(text);
+  const parts = text.split(":");
+  if (parts.length < 2 || parts.length > 3) return null;
+  const nums = parts.map((part) => Number(part));
+  if (nums.some((num) => !Number.isFinite(num) || num < 0)) return null;
+  if (parts.length === 2) return nums[0] * 60 + nums[1];
+  return nums[0] * 3600 + nums[1] * 60 + nums[2];
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, unknown>;
+}
+
+const CHAPTER_DEFAULTS: Record<string, number> = {
+  arrival: 0,
+  equipment: 12,
+  issue: 28,
+  safety: 41,
+};
+
+function normalizeChapter(entry: unknown, index: number): CallChapter | null {
+  if (typeof entry === "string") {
+    const label = entry.trim();
+    if (!label) return null;
+    return { id: `chapter-${index}`, label, seconds: CHAPTER_DEFAULTS[label.toLowerCase()] ?? 0 };
+  }
+  if (!entry || typeof entry !== "object") return null;
+  const item = entry as Record<string, unknown>;
+  const label = asString(item.label ?? item.title ?? item.name).trim();
+  const parsed = readSeconds(item.timestampSec ?? item.seconds ?? item.t ?? item.time ?? item.start ?? item.timestamp);
+  if (!label && parsed == null) return null;
+  const fallback = label ? CHAPTER_DEFAULTS[label.toLowerCase()] : undefined;
+  return {
+    id: asString(item.id).trim() || `chapter-${index}`,
+    label: label || `Chapter ${index + 1}`,
+    seconds: parsed ?? fallback ?? 0,
+  };
+}
+
+function readChapters(value: unknown): CallChapter[] | undefined {
+  if (!Array.isArray(value) || value.length === 0) return undefined;
+  const chapters: CallChapter[] = [];
+  value.forEach((entry, index) => {
+    const chapter = normalizeChapter(entry, index);
+    if (chapter) chapters.push(chapter);
+  });
+  return chapters.length ? chapters : undefined;
+}
+
+function normalizePhoto(entry: unknown): CallPhoto | null {
+  if (typeof entry === "string") {
+    const url = photoUrl(entry);
+    return url ? { url, label: "Captured photo", timestampSec: null } : null;
+  }
+  if (!entry || typeof entry !== "object") return null;
+  const item = entry as Record<string, unknown>;
+  const type = asString(item.type ?? item.kind).toLowerCase();
+  if (type.includes("video") || type.includes("recording")) return null;
+  const url = photoUrl(item.url) || photoUrl(item.dataUrl) || photoUrl(item.src) || photoUrl(item.image);
+  if (!url) return null;
+  const label = asString(item.label ?? item.title ?? item.name ?? item.caption).trim() || "Captured photo";
+  return {
+    url,
+    label,
+    timestampSec: readSeconds(item.timestampSec ?? item.seconds ?? item.t ?? item.time ?? item.timestamp),
+  };
+}
+
+function normalizePhotoList(value: unknown): CallPhoto[] {
+  if (!Array.isArray(value)) return [];
+  const photos: CallPhoto[] = [];
+  const seen = new Set<string>();
+  for (const entry of value) {
+    const photo = normalizePhoto(entry);
+    if (!photo || seen.has(photo.url)) continue;
+    seen.add(photo.url);
+    photos.push(photo);
+  }
+  return photos;
+}
+
+function firstPhotoList(lists: unknown[]) {
+  for (const list of lists) {
+    const photos = normalizePhotoList(list);
+    if (photos.length) return photos;
+  }
+  return [];
+}
+
+function videoFromMediaList(value: unknown) {
+  if (!Array.isArray(value)) return "";
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") continue;
+    const item = entry as Record<string, unknown>;
+    const type = asString(item.type ?? item.kind).toLowerCase();
+    const url = httpsMediaUrl(item.url) || httpsMediaUrl(item.videoUrl) || httpsMediaUrl(item.src);
+    if (!url) continue;
+    if (type.includes("video") || type.includes("recording") || looksLikeVideoFile(url)) return url;
+  }
+  return "";
+}
+
+function readVideoUrl(raw: Record<string, unknown>, mediaObj: Record<string, unknown> | null) {
+  const direct =
+    httpsMediaUrl(raw.videoUrl) ||
+    httpsMediaUrl(mediaObj?.videoUrl) ||
+    httpsMediaUrl(raw.recordingUrl) ||
+    httpsMediaUrl(mediaObj?.recordingUrl);
+  if (direct) return direct;
+  if (mediaObj) {
+    const type = asString(mediaObj.type ?? mediaObj.kind).toLowerCase();
+    const nested = httpsMediaUrl(mediaObj.url) || httpsMediaUrl(mediaObj.src);
+    if (nested && (type.includes("video") || type.includes("recording") || looksLikeVideoFile(nested))) return nested;
+  }
+  return videoFromMediaList(raw.media);
+}
+
+function readPhotoSources(raw: Record<string, unknown>, mediaObj: Record<string, unknown> | null) {
+  const direct = firstPhotoList([raw.photos, mediaObj?.photos, raw.frames]);
+  if (direct.length) return direct;
+  if (!Array.isArray(raw.media)) return [];
+  return normalizePhotoList(
+    raw.media.filter((entry) => {
+      if (!entry || typeof entry !== "object") return true;
+      const type = asString((entry as { type?: unknown }).type ?? (entry as { kind?: unknown }).kind).toLowerCase();
+      return !type.includes("video") && !type.includes("recording");
+    }),
+  );
+}
+
+function readTextList(value: unknown) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const entry of value) {
+    let text = "";
+    if (typeof entry === "string") text = entry.trim();
+    else if (entry && typeof entry === "object") {
+      const item = entry as Record<string, unknown>;
+      text = asString(item.label ?? item.name ?? item.title).trim();
+    }
+    if (!text) continue;
+    const key = text.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(text);
+  }
+  return list;
+}
+
+function readOverview(value: unknown): CallOverview | undefined {
+  const item = asRecord(value);
+  if (!item) return undefined;
+  const overview: CallOverview = {
+    headline: asString(item.headline).trim(),
+    problemSummary: asString(item.problemSummary).trim(),
+    affectedAreas: readTextList(item.affectedAreas),
+    keyFindings: readTextList(item.keyFindings),
+    recommendedAction: asString(item.recommendedAction).trim(),
+  };
+  if (
+    !overview.headline &&
+    !overview.problemSummary &&
+    !overview.recommendedAction &&
+    overview.affectedAreas.length === 0 &&
+    overview.keyFindings.length === 0
+  ) {
+    return undefined;
+  }
+  return overview;
+}
+
+function audioIncluded(raw: Record<string, unknown>, mediaObj: Record<string, unknown> | null) {
+  const values = [
+    raw.hasAudio,
+    raw.audioIncluded,
+    raw.includesAudio,
+    raw.fullAudio,
+    mediaObj?.hasAudio,
+    mediaObj?.audioIncluded,
+    mediaObj?.includesAudio,
+    mediaObj?.fullAudio,
+    mediaObj?.audio,
+  ];
+  for (const value of values) {
+    if (value === false || value === "false" || value === "none" || value === "silent") return false;
+    if (value === true || value === "true") return true;
+  }
+  return true;
+}
+
+function readCallMedia(raw: Record<string, unknown>) {
+  const mediaObj = asRecord(raw.media);
+  return {
+    videoUrl: readVideoUrl(raw, mediaObj),
+    recordingUrl: httpsMediaUrl(raw.recordingUrl),
+    photos: readPhotoSources(raw, mediaObj),
+    chapters: readChapters(mediaObj?.chapters) ?? readChapters(raw.chapters),
+    hasAudio: audioIncluded(raw, mediaObj),
+  };
+}
+
+function withCallMedia(base: Submission, raw: object): Submission {
+  const record = raw as Record<string, unknown>;
+  const call = readCallMedia(record);
+  const overview = readOverview(record.overview);
+  const summary = cleanNarrative(asString(record.summary).trim() || asString(record.issueSummary).trim());
+  const issue = cleanNarrative(base.issue) || "Visual intake";
+  const next: Submission = { ...base, issue };
+  if (call.videoUrl) {
+    next.videoUrl = call.videoUrl;
+    next.hasAudio = call.hasAudio;
+  }
+  if (call.recordingUrl) next.recordingUrl = call.recordingUrl;
+  if (call.photos.length) next.photos = call.photos;
+  if (call.chapters) next.chapters = call.chapters;
+  if (overview) next.overview = overview;
+  if (summary && summary !== issue && !issue.includes(summary)) next.summary = summary;
+  return next;
+}
+
 export function toDashboardEstimate(submission: Submission): DashboardEstimate {
   const media: DashboardEstimate["media"] = [];
   if (submission.media.kind === "photo") {
@@ -432,9 +728,10 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
   if (typeof item.id !== "string" || !item.id) return null;
   const status = localStatus(asString(item.status));
   if (!status) return null;
-  const name = asString(item.customerName).trim();
-  const title = asString(item.issueTitle).trim();
-  const summary = asString(item.issueSummary).trim();
+  const raw = value as Record<string, unknown>;
+  const name = asString(item.customerName).trim() || asString(raw.name).trim();
+  const title = asString(item.issueTitle).trim() || asString(raw.issue).trim();
+  const summary = asString(item.issueSummary).trim() || asString(raw.summary).trim();
   const issue = summary && title && summary !== title ? `${title} — ${summary}` : summary || title;
   if (!name || !issue) return null;
   const lines: EstimateLine[] = [];
@@ -465,38 +762,43 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
   let media: MediaAttachment = { kind: "none" };
   if (first && typeof first.url === "string") {
     const type = asString(first.type).toLowerCase();
-    if (type.includes("video")) {
+    const poster = imageRef((first as { thumbnailUrl?: unknown; poster?: unknown }).thumbnailUrl) || imageRef((first as { poster?: unknown }).poster);
+    if (type.includes("video") || looksLikeVideoFile(first.url)) {
       media = {
         kind: "video",
         name: asString(first.label) || "video",
         mime: "video/mp4",
         size: 0,
-        ...(isMediaRef(first.url) ? { thumbnailDataUrl: first.url } : {}),
+        ...(poster ? { thumbnailDataUrl: poster } : {}),
       };
-    } else if (isMediaRef(first.url)) {
-      media = { kind: "photo", name: asString(first.label) || "photo", dataUrl: first.url };
+    } else {
+      const still = photoUrl(first.url);
+      if (still) media = { kind: "photo", name: asString(first.label) || "photo", dataUrl: still };
     }
   }
   const scope = Array.isArray(item.scopeOfWork) ? item.scopeOfWork.filter((step) => typeof step === "string") : [];
   const approvedAt = asString(item.approvedAt);
-  return {
-    id: item.id,
-    createdAt: asString(item.createdAt) || new Date().toISOString(),
-    status,
-    trade: asString(item.trade) || "Home Services",
-    name,
-    phone: asString(item.phone),
-    email: asString(item.email),
-    address: asString(item.address),
-    equipment: asString(item.equipment),
-    issue,
-    scope,
-    lines,
-    note: asString(item.ownerNote),
-    laborRate: DEFAULT_PROFILE.laborRate,
-    media,
-    ...(approvedAt ? { approvedAt } : {}),
-  };
+  return withCallMedia(
+    {
+      id: item.id,
+      createdAt: asString(item.createdAt) || new Date().toISOString(),
+      status,
+      trade: asString(item.trade) || "Home Services",
+      name,
+      phone: asString(item.phone),
+      email: asString(item.email),
+      address: asString(item.address),
+      equipment: asString(item.equipment),
+      issue,
+      scope,
+      lines,
+      note: asString(item.ownerNote),
+      laborRate: DEFAULT_PROFILE.laborRate,
+      media,
+      ...(approvedAt ? { approvedAt } : {}),
+    },
+    raw,
+  );
 }
 
 function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, authorize = false) {
