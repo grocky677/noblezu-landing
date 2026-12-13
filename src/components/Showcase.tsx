@@ -1,23 +1,43 @@
+import type { Ref } from "react";
 import { GravityWell } from "./GravityWell";
+import { LivePreview } from "./LivePreview";
 import { MockCall } from "./MockCall";
+import { PopHeading } from "./PopHeading";
+import { RouteLink } from "../router";
 
-export function Showcase() {
+type Props = {
+  heroRef?: Ref<HTMLElement>;
+};
+
+export function Showcase({ heroRef }: Props) {
   return (
-    <section className="well-section hero-call" id="overview" data-testid="hero">
+    <section
+      className="well-section showcase-section opening-hero"
+      id="overview"
+      data-testid="hero"
+      ref={heroRef}
+    >
       <GravityWell />
-      <div className="wrap hero-call-inner">
-        <div className="hero-call-copy">
-          <p className="eyebrow">Visual intake for the trades</p>
-          <h1 className="hero-display">
-            <span className="hero-line">Jet — The Virtual Agent</span>
-            <span className="hero-line">+ AI Estimate.</span>
-          </h1>
-          <p className="lede hero-lede">
-            Jet captures a live visual intake, prices the work from your book, and follows up after you approve it.
-            Built for HVAC, plumbing, roofing, auto detailing, and home services.
-          </p>
+      <div className="wrap opening-layout">
+        <div className="opening-copy">
+          <div className="opening-intro">
+            <p className="eyebrow">Visual intake for the trades</p>
+            <PopHeading
+              as="h1"
+              className="hero-display"
+              lines={[{ text: "Jet — The Virtual Agent" }, { text: "+ AI Estimate." }]}
+            />
+            <p className="lede hero-lede">
+              Jet captures a live visual intake, prices the work from your book, and follows up after you approve it.
+              Built for HVAC, plumbing, roofing, auto detailing, and home services.
+            </p>
+            <RouteLink className="btn btn-dark opening-cta" href="/demo">
+              Book a Demo <span aria-hidden="true">→</span>
+            </RouteLink>
+            <LivePreview />
+          </div>
         </div>
-        <div className="hero-call-player">
+        <div className="opening-call">
           <MockCall />
         </div>
       </div>
