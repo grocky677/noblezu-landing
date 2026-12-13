@@ -11,8 +11,8 @@ export const TRADES = [
 export const SERVICE_OPTIONS = [
   "AI Video Agent",
   "AI Quoting Agent",
-  "Owner Dashboard",
   "AI Lead Messenger",
+  "Owner Dashboard",
 ] as const;
 
 export const INTEREST: Record<string, (typeof SERVICE_OPTIONS)[number]> = {

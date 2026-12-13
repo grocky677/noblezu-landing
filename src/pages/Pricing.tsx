@@ -7,7 +7,7 @@ const FAQ = [
   {
     id: "included",
     q: "What is in the package?",
-    a: "One desk, in this order: the AI Video Agent, the quoting agent that builds the estimate from the call, the owner dashboard where you approve it, and the lead messenger that texts and books after you approve. Nothing on this page is sold as a separate tier.",
+    a: "One desk, in this order: the AI Video Agent, the quoting agent that builds the estimate from the call, the lead messenger that sends quotes and books after you approve, and the owner dashboard for the calendar, calls, walkthroughs, and bookings. Nothing on this page is sold as a separate tier.",
   },
   {
     id: "price",

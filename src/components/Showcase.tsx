@@ -13,20 +13,20 @@ const ROWS = [
   {
     id: "02",
     title: "AI Quoting Agent",
-    body: "Builds itemized estimates straight from the call",
+    body: "Builds free itemized estimates straight from the call",
     tag: "ESTIMATE",
   },
   {
     id: "03",
-    title: "Owner Dashboard",
-    body: "Review and approve estimates from your desk",
-    tag: "OWNER DESK",
+    title: "AI Lead Messenger",
+    body: "Sends messages, quotes & books appointments once the owner approves",
+    tag: "BOOKING",
   },
   {
     id: "04",
-    title: "AI Lead Messenger",
-    body: "Sends messages & books appointments — owner just approves",
-    tag: "BOOKING",
+    title: "Owner Dashboard",
+    body: "Calendar, calls, walkthroughs, bookings, and approvals",
+    tag: "OWNER DESK",
   },
 ] as const;
 
@@ -150,8 +150,8 @@ function MessengerPreview() {
 function Preview({ id }: { id: (typeof ROWS)[number]["id"] }) {
   if (id === "01") return <VideoCallPreview />;
   if (id === "02") return <QuotePreview />;
-  if (id === "03") return <DashboardPreview />;
-  return <MessengerPreview />;
+  if (id === "03") return <MessengerPreview />;
+  return <DashboardPreview />;
 }
 
 export function Showcase() {
@@ -161,21 +161,23 @@ export function Showcase() {
   return (
     <section className="well-section showcase-section" id="overview" data-testid="hero">
       <GravityWell />
-      <div className="wrap showcase-grid">
-        <div className="showcase-copy">
+      <div className="wrap">
+        <div className="showcase-intro">
           <p className="eyebrow">Visual intake for the trades</p>
           <PopHeading
             as="h1"
             className="hero-display"
             lines={[
-              { text: "AI Video Call. AI Estimate." },
-              { text: "Owner-approved right from their desk." },
+              { text: "Jet — The Virtual Agent" },
+              { text: "+ AI Estimate." },
             ]}
           />
-          <p className="lede">
+          <p className="lede hero-lede">
             Jet captures a live visual intake, prices the work from your book, and follows up after you approve it.
             Built for HVAC, plumbing, roofing, auto detailing, and home services.
           </p>
+        </div>
+        <div className="showcase-grid">
           <div className="index-list" role="listbox" aria-label="Jet capabilities">
             {ROWS.map((item, index) => {
               const on = index === active;
@@ -200,19 +202,19 @@ export function Showcase() {
               );
             })}
           </div>
-        </div>
-        <div className="showcase-stage">
-          <article className="preview-card" key={row.id}>
-            <Preview id={row.id} />
-            <div className="preview-meta">
-              <p className="index-tag">{row.tag}</p>
-              <h2>{row.title}</h2>
-              <p>{row.body}</p>
-              <RouteLink className="btn btn-dark" href="/demo">
-                Book a Demo <span aria-hidden="true">→</span>
-              </RouteLink>
-            </div>
-          </article>
+          <div className="showcase-stage">
+            <article className="preview-card" key={row.id}>
+              <Preview id={row.id} />
+              <div className="preview-meta">
+                <p className="index-tag">{row.tag}</p>
+                <h2>{row.title}</h2>
+                <p>{row.body}</p>
+                <RouteLink className="btn btn-dark" href="/demo">
+                  Book a Demo <span aria-hidden="true">→</span>
+                </RouteLink>
+              </div>
+            </article>
+          </div>
         </div>
       </div>
     </section>
