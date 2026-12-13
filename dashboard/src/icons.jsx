@@ -108,6 +108,45 @@ export default function Icon({ name, size = 20 }) {
           <path d="M8 4.5h2.2l1.2 3-1.6 1a12 12 0 0 0 5.5 5.5l1-1.6 3 1.2V17a1.5 1.5 0 0 1-1.6 1.5A14.5 14.5 0 0 1 6.5 6.1 1.5 1.5 0 0 1 8 4.5z" />
         </svg>
       )
+    case 'reviews':
+      return (
+        <svg {...props}>
+          <rect x="3" y="5" width="12" height="14" rx="2" />
+          <path d="M8 9.2v5.6l4.6-2.8z" />
+          <path d="M17.5 8.5h3.2M17.5 12h3.2M17.5 15.5h3.2" />
+        </svg>
+      )
+    case 'play':
+      return (
+        <svg {...props} fill="currentColor" stroke="none">
+          <path d="M8 5.2v13.6L19 12z" />
+        </svg>
+      )
+    case 'pause':
+      return (
+        <svg {...props}>
+          <path d="M7 5.5v13M17 5.5v13" />
+        </svg>
+      )
+    case 'volume':
+      return (
+        <svg {...props}>
+          <path d="M4 10h3.2L12 6.5v11L7.2 14H4z" />
+          <path d="M15.5 9.5a3.2 3.2 0 0 1 0 5" />
+        </svg>
+      )
+    case 'mute':
+      return (
+        <svg {...props}>
+          <path d="M4 10h3.2L12 6.5v11L7.2 14H4zM16 10l4 4M20 10l-4 4" />
+        </svg>
+      )
+    case 'expand':
+      return (
+        <svg {...props}>
+          <path d="M4 9V4.5h4.5M20 9V4.5h-4.5M4 15v4.5h4.5M20 15v4.5h-4.5" />
+        </svg>
+      )
     default:
       return null
   }

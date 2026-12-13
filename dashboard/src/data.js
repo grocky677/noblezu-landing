@@ -5,9 +5,8 @@ export const OWNER = 'Jayver'
 export const TRADES = ['HVAC', 'Plumbing', 'Roofing', 'Auto Detailing', 'Home Services']
 
 export const PAGES = [
-  { id: 'overview', label: 'Overview', icon: 'overview', hint: 'Today’s walkthroughs, approvals, and schedule' },
-  { id: 'walkthroughs', label: 'Walkthroughs', icon: 'video', hint: 'AI intake calls and live video inspections' },
-  { id: 'quotes', label: 'Quotes', icon: 'receipt', hint: 'Itemized estimates waiting on you' },
+  { id: 'overview', label: 'Overview', icon: 'overview', hint: 'Approvals waiting on a walkthrough, and today’s schedule' },
+  { id: 'reviews', label: 'Reviews & Quotes', icon: 'reviews', hint: 'Walkthrough, scope, and estimate in one place' },
   { id: 'clients', label: 'Clients', icon: 'users', hint: 'Homeowners, equipment, and properties' },
   { id: 'messages', label: 'Messages', icon: 'chat', hint: 'Intake links, quotes, and booking texts' },
   { id: 'calendar', label: 'Calendar', icon: 'calendar', hint: 'Booked trade jobs this week' },
@@ -140,7 +139,7 @@ export const CLIENTS = [
     phone: '(303) 555-0172',
     address: '908 Spruce St, Denver, CO',
     trade: 'HVAC',
-    equipment: ['Carrier 58STA upflow gas furnace'],
+    equipment: ['American Standard upflow gas furnace'],
   },
   {
     id: 'priya',
@@ -242,7 +241,7 @@ export const QUOTES = [
     id: 'q-furnace',
     clientId: 'elena',
     trade: 'HVAC',
-    issue: 'Upflow Gas Furnace Burner Fault',
+    issue: 'Burning, smoke, or sparking — American Standard',
     status: 'pending',
     parts: [
       { name: 'Hot-surface ignitor', amount: 78 },
@@ -255,7 +254,7 @@ export const QUOTES = [
     id: 'q-tankless',
     clientId: 'priya',
     trade: 'Plumbing',
-    issue: 'Tankless Water Heater Leak',
+    issue: 'Tankless Water Heater Leak — Rheem 199K',
     status: 'pending',
     parts: [
       { name: 'Heat-exchanger gasket kit', amount: 164 },
@@ -397,9 +396,9 @@ export const WALKTHROUGHS = [
     quoteId: 'q-furnace',
     kind: 'call',
     trade: 'HVAC',
-    equipment: 'Carrier 58STA upflow furnace',
+    equipment: 'American Standard upflow gas furnace',
     diagnosis:
-      'The burner lights, then drops out. The flame sensor is oxidized and the hot-surface ignitor glows dull orange. The inducer rattles on startup.',
+      'Burning smell and a spark when the furnace starts. The flame sensor is oxidized, the ignitor glows dull orange, and the inducer rattles.',
     duration: '4 min',
     date: TODAY,
     time: '9:05 AM',

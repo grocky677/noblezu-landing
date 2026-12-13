@@ -19,7 +19,9 @@ import {
 import Icon from './icons'
 import { plainKey } from './lib/keys'
 import { liquidSwitch } from './lib/themeTransition'
-import { Calendar, Clients, CommandPalette, Messages, Overview, Quotes, Settings, Walkthroughs } from './pages'
+import { loadProfile, PROFILE_KEY } from './profile'
+import { Calendar, Clients, CommandPalette, Messages, Overview, Reviews, Settings } from './pages'
+import { JobReview } from './review'
 import { DashContext } from './store'
 
 const PAGE_VIEWS = new Set([...PAGES.map((page) => page.id), 'settings'])
@@ -36,13 +38,13 @@ function storedTheme() {
 function readView() {
   const id = window.location.hash.replace(/^#\/?/, '')
   if (id === 'dashboard') return 'overview'
+  if (id === 'quotes' || id === 'walkthroughs') return 'reviews'
   return PAGE_VIEWS.has(id) ? id : 'overview'
 }
 
 const VIEWS = {
   overview: Overview,
-  walkthroughs: Walkthroughs,
-  quotes: Quotes,
+  reviews: Reviews,
   clients: Clients,
   messages: Messages,
   calendar: Calendar,
@@ -62,8 +64,22 @@ export default function App() {
   const [bookingId, setBookingId] = useState(null)
   const [walkId, setWalkId] = useState(null)
   const [quoteFocus, setQuoteFocus] = useState(null)
+  const [reviewId, setReviewId] = useState(null)
   const [threadId, setThreadId] = useState('owen')
   const [calDay, setCalDay] = useState(TODAY)
+  const [profile, setProfileState] = useState(loadProfile)
+
+  const setProfile = useCallback((patch) => {
+    setProfileState((prev) => {
+      const next = { ...prev, ...patch }
+      try {
+        localStorage.setItem(PROFILE_KEY, JSON.stringify(next))
+      } catch {
+        /* private mode */
+      }
+      return next
+    })
+  }, [])
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -91,12 +107,20 @@ export default function App() {
     [theme],
   )
 
+  const openReview = useCallback((id) => {
+    setReviewId(id)
+    setQuoteFocus(id)
+    setPaletteOpen(false)
+    setNavOpen(false)
+  }, [])
+
   const go = useCallback((id, extra = {}) => {
     setView(id)
     setClientId(extra.clientId ?? null)
     setBookingId(extra.bookingId ?? null)
     setWalkId(extra.walkId ?? null)
     setQuoteFocus(extra.quoteId ?? null)
+    setReviewId(extra.quoteId ?? null)
     if (extra.threadId) setThreadId(extra.threadId)
     if (extra.date) setCalDay(extra.date)
     setNavOpen(false)
@@ -111,7 +135,7 @@ export default function App() {
     if (!quote || quote.status !== 'pending') return
     const client = clientById(quote.clientId)
     const text = `Jet: your quote for ${quote.issue} is approved at ${money(quoteTotal(quote))}. Book a time: https://jet.example/book/${quote.id}`
-    setQuotes((list) => list.map((item) => (item.id === id && item.status === 'pending' ? { ...item, status: 'approved' } : item)))
+    setQuotes((list) => list.map((item) => (item.id === id && item.status === 'pending' ? { ...item, status: 'approved', hold: false } : item)))
     setWalkthroughs((list) => list.map((item) => (item.quoteId === id && item.status === 'pending' ? { ...item, status: 'approved' } : item)))
     setSentIds((ids) => (ids.includes(id) ? ids : [...ids, id]))
     setThreads((list) =>
@@ -128,6 +152,23 @@ export default function App() {
       ),
     )
   }, [quotes])
+
+  const updateQuote = useCallback((id, patch) => {
+    setQuotes((list) => list.map((item) => (item.id === id ? { ...item, ...patch } : item)))
+  }, [])
+
+  const updatePart = useCallback((id, index, amount) => {
+    setQuotes((list) =>
+      list.map((item) => {
+        if (item.id !== id) return item
+        return { ...item, parts: item.parts.map((part, i) => (i === index ? { ...part, amount } : part)) }
+      }),
+    )
+  }, [])
+
+  const holdQuote = useCallback((id) => {
+    setQuotes((list) => list.map((item) => (item.id === id && item.status === 'pending' ? { ...item, hold: !item.hold } : item)))
+  }, [])
 
   const sendReply = useCallback((id, text) => {
     const body = text.trim()
@@ -163,36 +204,52 @@ export default function App() {
         return
       }
       if (event.key === 'Escape') {
+        if (event.defaultPrevented) return
+        if (reviewId) {
+          setReviewId(null)
+          return
+        }
         setPaletteOpen(false)
         setClientId(null)
         setBookingId(null)
         setNavOpen(false)
         return
       }
-      if (!plainKey(event) || paletteOpen) return
+      if (!plainKey(event) || paletteOpen || reviewId) return
       if (event.key.toLowerCase() === 't') {
         event.preventDefault()
         switchTheme()
         return
       }
-      if (/^[1-6]$/.test(event.key)) {
+      if (/^[1-5]$/.test(event.key)) {
         const page = PAGES[Number(event.key) - 1]
         if (page) go(page.id)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [go, paletteOpen, switchTheme])
+  }, [go, paletteOpen, reviewId, switchTheme])
 
   useEffect(() => {
-    document.body.classList.toggle('lock', paletteOpen || navOpen || Boolean(clientId) || Boolean(bookingId))
+    document.body.classList.toggle('lock', paletteOpen || navOpen || Boolean(clientId) || Boolean(bookingId) || Boolean(reviewId))
     return () => document.body.classList.remove('lock')
-  }, [paletteOpen, navOpen, clientId, bookingId])
+  }, [paletteOpen, navOpen, clientId, bookingId, reviewId])
 
   useEffect(() => {
     const page = PAGES.find((item) => item.id === view)
     document.title = `${page?.label ?? 'Settings'} · Jet`
   }, [view])
+
+  const tradeOn = useCallback((trade) => profile.trades.includes(trade), [profile.trades])
+  const shownQuotes = useMemo(() => quotes.filter((quote) => tradeOn(quote.trade)), [quotes, tradeOn])
+  const shownWalks = useMemo(() => walkthroughs.filter((item) => tradeOn(item.trade)), [walkthroughs, tradeOn])
+  const shownBookings = useMemo(() => BOOKINGS.filter((job) => tradeOn(job.trade)), [tradeOn])
+  const shownClients = useMemo(() => CLIENTS.filter((client) => tradeOn(client.trade)), [tradeOn])
+  const shownThreads = useMemo(
+    () => threads.filter((thread) => tradeOn(clientById(thread.clientId)?.trade)),
+    [threads, tradeOn],
+  )
+  const pendingCount = shownQuotes.filter((quote) => quote.status === 'pending').length
 
   const value = useMemo(
     () => ({
@@ -206,13 +263,13 @@ export default function App() {
       navOpen,
       setNavOpen,
       signOut,
-      quotes,
+      quotes: shownQuotes,
       approveQuote,
       sentIds,
-      walkthroughs,
-      bookings: BOOKINGS,
-      clients: CLIENTS,
-      threads,
+      walkthroughs: shownWalks,
+      bookings: shownBookings,
+      clients: shownClients,
+      threads: shownThreads,
       sendReply,
       clientId,
       setClientId,
@@ -222,6 +279,13 @@ export default function App() {
       quoteFocus,
       threadId,
       calDay,
+      profile,
+      setProfile,
+      openReview,
+      reviewId,
+      updateQuote,
+      updatePart,
+      holdQuote,
     }),
     [
       view,
@@ -231,11 +295,13 @@ export default function App() {
       paletteOpen,
       navOpen,
       signOut,
-      quotes,
+      shownQuotes,
       approveQuote,
       sentIds,
-      walkthroughs,
-      threads,
+      shownWalks,
+      shownBookings,
+      shownClients,
+      shownThreads,
       sendReply,
       clientId,
       bookingId,
@@ -243,10 +309,18 @@ export default function App() {
       quoteFocus,
       threadId,
       calDay,
+      profile,
+      setProfile,
+      openReview,
+      reviewId,
+      updateQuote,
+      updatePart,
+      holdQuote,
     ],
   )
 
   const Page = VIEWS[view] ?? Overview
+  const ownerLabel = profile.ownerName.trim() || 'Owner'
 
   return (
     <DashContext.Provider value={value}>
@@ -255,9 +329,9 @@ export default function App() {
         <aside className={navOpen ? 'side open' : 'side'} id="owner-nav">
           <div className="brand">
             <span className="mark">J</span>
-            <div>
-              <strong>Jet</strong>
-              <small>Owner</small>
+            <div className="brand-copy">
+              <strong data-testid="owner-label">{ownerLabel}</strong>
+              <small>{profile.businessName}</small>
             </div>
           </div>
           <nav className="nav" aria-label="Jet owner">
@@ -270,7 +344,12 @@ export default function App() {
                 onClick={() => go(page.id)}
               >
                 <Icon name={page.icon} />
-                {page.label}
+                <span className="nav-label">{page.label}</span>
+                {page.id === 'reviews' && pendingCount > 0 ? (
+                  <span className="nav-count" data-testid="pending-badge">
+                    {pendingCount}
+                  </span>
+                ) : null}
               </button>
             ))}
           </nav>
@@ -289,7 +368,7 @@ export default function App() {
             <div className="spacer" />
             <button type="button" className="cmdk-pill" onClick={() => setPaletteOpen(true)}>
               <Icon name="search" size={18} />
-              <span>Search walkthroughs, quotes, homeowners</span>
+              <span>Search reviews, quotes, homeowners</span>
               <kbd>⌘K</kbd>
             </button>
             <button
@@ -317,6 +396,7 @@ export default function App() {
         </div>
       </div>
       <CommandPalette />
+      {reviewId ? <JobReview quoteId={reviewId} onClose={() => setReviewId(null)} /> : null}
     </DashContext.Provider>
   )
 }
