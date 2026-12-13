@@ -4,6 +4,7 @@ import { Footer } from "./components/Footer";
 import { Header } from "./components/Header";
 import { Demo } from "./pages/Demo";
 import { Home } from "./pages/Home";
+import { Login } from "./pages/Login";
 import { Missing } from "./pages/Missing";
 import { Pricing } from "./pages/Pricing";
 import { Router, useRouter, type RouteId } from "./router";
@@ -22,6 +23,10 @@ const META: Record<RouteId, { title: string; description: string }> = {
   demo: {
     title: "Book a Demo · Jet",
     description: "Book a 15-minute Jet walkthrough. Test the AI FaceTime visual intake live and see a quote wait for your approval.",
+  },
+  login: {
+    title: "Sign In · Jet",
+    description: "Business owner sign in for the Jet dashboard.",
   },
   missing: {
     title: "Page not found · Jet",
@@ -70,6 +75,7 @@ function Shell() {
         {route === "home" ? <Home /> : null}
         {route === "pricing" ? <Pricing /> : null}
         {route === "demo" ? <Demo /> : null}
+        {route === "login" ? <Login /> : null}
         {route === "missing" ? <Missing /> : null}
       </main>
       <Footer onCookies={openSettings} />

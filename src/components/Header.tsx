@@ -60,7 +60,23 @@ export function Header() {
               {link.label}
             </RouteLink>
           ))}
+          <RouteLink
+            className="nav-link nav-signin-menu"
+            href="/login"
+            aria-current={route === "login" ? "page" : undefined}
+            onClick={() => setOpen(false)}
+          >
+            Sign In
+          </RouteLink>
         </nav>
+        <RouteLink
+          className="nav-signin"
+          href="/login"
+          aria-current={route === "login" ? "page" : undefined}
+          onClick={() => setOpen(false)}
+        >
+          Sign In
+        </RouteLink>
         <RouteLink className="nav-cta" href="/demo" onClick={() => setOpen(false)}>
           Work With Us <span aria-hidden="true">→</span>
         </RouteLink>

@@ -1,7 +1,7 @@
 # Render Static Site. `npm run build` publishes dist/.
-# Client routes /, /pricing, /demo, and /work-with-us are the SPA.
-# A rewrite serves index.html only when no real file exists, so the
-# policy documents and audio clips stay themselves.
+# Client routes /, /pricing, /demo, /work-with-us, and /login are the SPA.
+# /dashboard/ is the owner CRM build. A rewrite serves index.html only
+# when no real file exists, so policy documents, audio, and the dashboard stay themselves.
 services:
   - type: web
     runtime: static
@@ -17,7 +17,7 @@ services:
     headers:
       - path: /*
         name: Content-Security-Policy
-        value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; form-action mailto:; upgrade-insecure-requests"
+        value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://randomuser.me; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; form-action mailto:; upgrade-insecure-requests"
       - path: /*
         name: X-Content-Type-Options
         value: nosniff
@@ -57,6 +57,24 @@ services:
       - path: /work-with-us/
         name: Cache-Control
         value: no-cache
+      - path: /login
+        name: Cache-Control
+        value: no-cache
+      - path: /login/
+        name: Cache-Control
+        value: no-cache
+      - path: /dashboard
+        name: Cache-Control
+        value: no-cache
+      - path: /dashboard/
+        name: Cache-Control
+        value: no-cache
+      - path: /dashboard/index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /dashboard/assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
       - path: /privacy-policy.html
         name: Cache-Control
         value: no-cache
