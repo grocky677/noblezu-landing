@@ -226,24 +226,17 @@ function VideoPlayer({ src, poster, frames, walk, durationHint = 0 }) {
 }
 
 function MediaPane({ detail, walk, onPhoto }) {
-  const frames = detail.frames ?? []
   return (
     <div className="review-body" role="tabpanel">
-      {detail.video ? (
-        <VideoPlayer src={detail.video} poster={detail.poster} frames={frames} walk={walk} durationHint={detail.duration} />
-      ) : frames.length === 0 ? (
-        <p>The homeowner did not attach a photo or video.</p>
-      ) : null}
-      {frames.length > 0 ? (
-        <div className="photo-grid" data-testid="photo-grid">
-          {frames.map((frame) => (
-            <button key={`${frame.image}-${frame.title}`} type="button" className="photo-card" onClick={() => onPhoto(frame)}>
-              <img src={frame.image} alt={frame.title} />
-              <span>{frame.title}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <VideoPlayer src={detail.video} poster={detail.poster} frames={detail.frames} walk={walk} durationHint={detail.duration} />
+      <div className="photo-grid" data-testid="photo-grid">
+        {detail.frames.map((frame) => (
+          <button key={`${frame.image}-${frame.title}`} type="button" className="photo-card" onClick={() => onPhoto(frame)}>
+            <img src={frame.image} alt={frame.title} />
+            <span>{frame.title}</span>
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
@@ -392,7 +385,7 @@ export function JobReview({ quoteId, onClose }) {
             <div className="jumps">
               <button type="button" className="jump" onClick={() => setTab('media')}>
                 <b>Call Media</b>
-                <span>{detail.video ? `Play the ${clockLabel(detail.duration)} walkthrough` : 'Open the homeowner stills'}</span>
+                <span>Play the {clockLabel(detail.duration)} walkthrough</span>
               </button>
               <button type="button" className="jump" onClick={() => setTab('estimate')}>
                 <b>Estimate</b>

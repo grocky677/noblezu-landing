@@ -1,16 +1,21 @@
 /**
- * Same-origin bridge between the homeowner quote page (/quote) and the
- * owner dashboard (/dashboard/). Submissions live in localStorage and
- * a BroadcastChannel so an already-open dashboard tab refreshes itself.
+ * Shared live-intake contract for the homeowner quote page and the owner dashboard.
+ * Both apps are same-origin, so a submission written here shows up on `/dashboard/`.
+ *
+ * Storage:
+ * - `jet_live_submissions_v1` — real free-quote submissions
+ * - `jet_owner_profile` — owner settings (name, shop, trades, labor rate)
+ * - `BroadcastChannel('jet-live-intake')` — wake an already-open dashboard tab
  */
 
 export const SUBMISSIONS_KEY = "jet_live_submissions_v1";
 export const PROFILE_KEY = "jet_owner_profile";
 export const CHANNEL_NAME = "jet-live-intake";
+export const VISUAL_INTAKE_API = "https://visual-intake-demo.onrender.com/api/dashboard/estimates";
 
-export const HOMEOWNER_TRADES = ["HVAC", "Plumbing", "Roofing", "Auto Detailing", "Home Services"] as const;
+export const TRADES = ["HVAC", "Plumbing", "Roofing", "Auto Detailing", "Home Services"] as const;
 
-export type HomeownerTrade = (typeof HOMEOWNER_TRADES)[number];
+export type Trade = (typeof TRADES)[number];
 
 export type OwnerProfile = {
   ownerName: string;
@@ -21,642 +26,914 @@ export type OwnerProfile = {
   laborRate: number;
 };
 
-export type LineItem = {
+export type EstimateLine = {
   id: string;
   label: string;
-  amount: number;
+  detail: string;
+  price: number;
 };
 
-export type VideoMeta = {
-  name: string;
-  type: string;
-  size: number;
-  duration: number | null;
-  thumbnail: string | null;
-};
-
-export type Estimate = {
-  headline: string;
-  lines: LineItem[];
-  note: string;
-  total: number;
-  label: "Free Estimate";
-};
-
-export type Booking = {
-  start: number;
-  label: string;
-  link: string;
-};
+export type MediaAttachment =
+  | { kind: "none" }
+  | { kind: "photo"; name: string; dataUrl: string }
+  | { kind: "video"; name: string; mime: string; size: number; thumbnailDataUrl?: string };
 
 export type Submission = {
   id: string;
-  createdAt: number;
-  status: "pending" | "approved";
+  createdAt: string;
+  status: "pending" | "approved" | "hold";
+  trade: string;
   name: string;
   phone: string;
   email: string;
   address: string;
-  trade: string;
-  issue: string;
   equipment: string;
+  issue: string;
   scope: string[];
-  photo: string | null;
-  video: VideoMeta | null;
-  estimate: Estimate;
-  approvedAt: number | null;
-  booking: Booking | null;
-  message: string | null;
+  lines: EstimateLine[];
+  note: string;
+  laborRate: number;
+  media: MediaAttachment;
+  approvedAt?: string;
+  scheduledFor?: string;
+  businessName?: string;
 };
-
-export const DEFAULT_LABOR_RATE = 145;
 
 export const DEFAULT_PROFILE: OwnerProfile = {
   ownerName: "",
   businessName: "",
   phone: "",
   email: "",
-  trades: [...HOMEOWNER_TRADES],
-  laborRate: DEFAULT_LABOR_RATE,
+  trades: [...TRADES],
+  laborRate: 145,
 };
 
-export type IntakeMessage = { type: "upsert" | "clear"; id?: string };
+const listeners = new Set<() => void>();
+let snapshot: Submission[] = [];
 
-const PHOTO_CHAR_BUDGET = 140_000;
-const VIDEO_BYTE_CAP = 12_000_000;
-
-export function formatMoney(amount: number) {
-  const value = Number.isFinite(amount) ? Math.round(amount) : 0;
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: 0,
-  }).format(value);
+function canUseStorage() {
+  return typeof localStorage !== "undefined";
 }
 
-export function isSameDay(a: number, b: number) {
-  const da = new Date(a);
-  const db = new Date(b);
-  return da.getFullYear() === db.getFullYear() && da.getMonth() === db.getMonth() && da.getDate() === db.getDate();
+function makeId() {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  if (uuid) return uuid;
+  return `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
-export function startOfWeek(ts: number) {
-  const date = new Date(ts);
-  const day = date.getDay();
-  const mondayOffset = day === 0 ? 6 : day - 1;
-  date.setHours(0, 0, 0, 0);
-  date.setDate(date.getDate() - mondayOffset);
-  return date.getTime();
+function asString(value: unknown) {
+  return typeof value === "string" ? value : "";
 }
 
-export function isThisWeek(ts: number, now = Date.now()) {
-  const start = startOfWeek(now);
-  return ts >= start && ts < start + 7 * 24 * 60 * 60 * 1000;
-}
-
-export function formatWhen(ts: number, now = Date.now()) {
-  const time = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" }).format(new Date(ts));
-  if (isSameDay(ts, now)) return `Today · ${time}`;
-  const day = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" }).format(new Date(ts));
-  return `${day} · ${time}`;
-}
-
-export function dashboardStats(list: Submission[], now = Date.now()) {
-  const walkthroughs = list.filter((item) => isSameDay(item.createdAt, now)).length;
-  const pending = list.filter((item) => item.status === "pending").length;
-  const booked = list.filter((item) => item.status === "approved" && item.approvedAt != null && isThisWeek(item.approvedAt, now));
-  const quoted = booked.reduce((sum, item) => sum + (item.estimate?.total ?? 0), 0);
-  return { walkthroughs, pending, booked: booked.length, quoted };
-}
-
-function dollars(amount: number) {
-  return Math.max(0, Math.round(amount));
-}
-
-function laborLine(hours: number, rate: number): LineItem {
-  const safeRate = dollars(rate);
-  return {
-    id: "labor",
-    label: `Labor · ${hours} hr at $${safeRate}/hr shop rate`,
-    amount: dollars(safeRate * hours),
-  };
-}
-
-export function inferEquipment(trade: string, issue: string) {
-  const text = issue.toLowerCase();
-  if (/furnace|ignit|no-heat|no heat|blowing cold|cold air/.test(text)) return "Furnace";
-  if (/condenser|compressor|air condition|central air|\bac\b/.test(text)) return "Air conditioner";
-  if (/water heater|tankless/.test(text)) return "Water heater";
-  if (/drain|faucet|toilet|leak|pipe|sewer/.test(text)) return "Plumbing fixture";
-  if (/roof|shingle|gutter|flashing|leak/.test(text) && trade === "Roofing") return "Roof";
-  if (/roof|shingle|gutter|flashing/.test(text)) return "Roof";
-  if (/detail|ceramic|wax|paint correction|interior/.test(text)) return "Vehicle";
-  if (trade === "HVAC") return "HVAC equipment";
-  if (trade === "Plumbing") return "Plumbing system";
-  if (trade === "Roofing") return "Roof";
-  if (trade === "Auto Detailing") return "Vehicle";
-  return "Home equipment";
-}
-
-function noteFor(trade: string) {
-  return `Free Estimate pending owner approval. Labor uses the shop rate on file. ${trade} parts listed here are the typical repair for this intake and stay editable until the owner sends the quote.`;
-}
-
-export function buildEstimate(trade: string, issue: string, laborRate: number): { estimate: Estimate; equipment: string; scope: string[] } {
-  const rate = Number.isFinite(laborRate) && laborRate >= 0 ? laborRate : DEFAULT_LABOR_RATE;
-  const equipment = inferEquipment(trade, issue);
-  const text = `${trade} ${issue}`.toLowerCase();
-  const furnace = trade === "HVAC" && /furnace|ignit|heat|cold air|blowing cold|no heat|won't|wont/.test(text);
-  const cooling = trade === "HVAC" && !furnace;
-
-  let headline = `${trade} free estimate`;
-  let lines: LineItem[] = [];
-  let scope: string[] = [];
-
-  if (furnace || (trade === "HVAC" && equipment === "Furnace")) {
-    headline = "HVAC furnace — free estimate";
-    lines = [
-      { id: "diag", label: "Diagnostic & safety check", amount: 129 },
-      { id: "part", label: "Igniter / flame sensor assembly", amount: 186 },
-      laborLine(1.5, rate),
-    ];
-    scope = [
-      "Confirm the thermostat is calling for heat, and that power and gas are present at the furnace.",
-      "Inspect the igniter and flame sensor — the usual failure when a furnace will not ignite or blows cold air.",
-      "Check the inducer, pressure switch, and high-limit circuit before any parts are ordered.",
-    ];
-  } else if (cooling) {
-    headline = "HVAC cooling — free estimate";
-    lines = [
-      { id: "diag", label: "Diagnostic & electrical safety check", amount: 129 },
-      { id: "part", label: "Capacitor / condenser fan motor assembly", amount: 214 },
-      laborLine(1.5, rate),
-    ];
-    scope = [
-      "Confirm the indoor call for cooling, the disconnect, and the contactor pull-in.",
-      "Inspect the capacitor, fan motor, and outdoor coil for the fault the homeowner showed.",
-      "Quote stays a free estimate until the owner approves the itemized total.",
-    ];
-  } else if (trade === "Plumbing") {
-    headline = "Plumbing — free estimate";
-    lines = [
-      { id: "diag", label: "Diagnostic & leak isolation", amount: 119 },
-      { id: "part", label: equipment === "Water heater" ? "Thermocouple / gas control assembly" : "Supply stop & repair assembly", amount: 164 },
-      laborLine(1.5, rate),
-    ];
-    scope = [
-      "Isolate the fixture or water heater the homeowner described and confirm the shutoff.",
-      "Inspect the supply, drain, and safety controls before parts are ordered.",
-      "Quote stays a free estimate until the owner approves the itemized total.",
-    ];
-  } else if (trade === "Roofing") {
-    headline = "Roofing — free estimate";
-    lines = [
-      { id: "diag", label: "Roof inspection & moisture check", amount: 149 },
-      { id: "part", label: "Flashing & shingle repair kit", amount: 240 },
-      laborLine(2, rate),
-    ];
-    scope = [
-      "Walk the slope the homeowner described and mark active leaks or missing shingles.",
-      "Check flashing, penetrations, and the deck underneath before materials are ordered.",
-      "Quote stays a free estimate until the owner approves the itemized total.",
-    ];
-  } else if (trade === "Auto Detailing") {
-    headline = "Auto detailing — free estimate";
-    lines = [
-      { id: "diag", label: "Exterior decontamination wash", amount: 89 },
-      { id: "part", label: "Interior extraction & protection", amount: 140 },
-      laborLine(2, rate),
-    ];
-    scope = [
-      "Review the panels and interior the homeowner showed on the intake.",
-      "Stage a wash, decontamination, and interior reset at the shop rate.",
-      "Quote stays a free estimate until the owner approves the itemized total.",
-    ];
-  } else {
-    headline = "Home services — free estimate";
-    lines = [
-      { id: "diag", label: "On-site assessment", amount: 99 },
-      { id: "part", label: "Service materials", amount: 75 },
-      laborLine(1.5, rate),
-    ];
-    scope = [
-      "Review the equipment and the issue the homeowner described.",
-      "Confirm access, materials, and the labor window before the visit is booked.",
-      "Quote stays a free estimate until the owner approves the itemized total.",
-    ];
-  }
-
-  const total = lines.reduce((sum, line) => sum + line.amount, 0);
-  return {
-    equipment,
-    scope,
-    estimate: {
-      headline,
-      lines,
-      note: noteFor(trade),
-      total,
-      label: "Free Estimate",
-    },
-  };
-}
-
-function cloneProfile(profile: OwnerProfile): OwnerProfile {
-  return { ...profile, trades: [...profile.trades] };
-}
-
-export function readProfile(): OwnerProfile {
-  try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    if (!raw) return cloneProfile(DEFAULT_PROFILE);
-    const data = JSON.parse(raw) as Partial<OwnerProfile>;
-    const trades = Array.isArray(data.trades)
-      ? data.trades.filter((trade): trade is string => typeof trade === "string" && HOMEOWNER_TRADES.includes(trade as HomeownerTrade))
-      : [...DEFAULT_PROFILE.trades];
-    const labor = Number(data.laborRate);
-    return {
-      ownerName: typeof data.ownerName === "string" ? data.ownerName : "",
-      businessName: typeof data.businessName === "string" ? data.businessName : "",
-      phone: typeof data.phone === "string" ? data.phone : "",
-      email: typeof data.email === "string" ? data.email : "",
-      trades,
-      laborRate: Number.isFinite(labor) && labor >= 0 ? labor : DEFAULT_LABOR_RATE,
-    };
-  } catch {
-    return cloneProfile(DEFAULT_PROFILE);
-  }
-}
-
-export function writeProfile(profile: OwnerProfile) {
-  const next = cloneProfile(profile);
-  next.laborRate = Number.isFinite(Number(next.laborRate)) ? Math.max(0, Number(next.laborRate)) : DEFAULT_LABOR_RATE;
-  try {
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(next));
-  } catch {
-    /* private mode — the form still works for this visit */
-  }
-}
-
-function asLines(value: unknown): LineItem[] {
+function readLines(value: unknown): EstimateLine[] {
   if (!Array.isArray(value)) return [];
-  return value
-    .filter((line): line is LineItem => {
-      if (!line || typeof line !== "object") return false;
-      const item = line as LineItem;
-      return typeof item.id === "string" && typeof item.label === "string" && Number.isFinite(Number(item.amount));
-    })
-    .map((line) => ({ id: line.id, label: line.label, amount: dollars(Number(line.amount)) }));
+  const lines: EstimateLine[] = [];
+  for (const line of value) {
+    if (!line || typeof line !== "object") continue;
+    const item = line as Partial<EstimateLine>;
+    if (typeof item.label !== "string" || !item.label.trim()) continue;
+    const price = Number(item.price);
+    lines.push({
+      id: typeof item.id === "string" && item.id ? item.id : makeId(),
+      label: item.label,
+      detail: typeof item.detail === "string" ? item.detail : "",
+      price: Number.isFinite(price) ? Math.max(0, Math.round(price)) : 0,
+    });
+  }
+  return lines;
 }
 
-function asSubmission(value: unknown): Submission | null {
+function readMedia(value: unknown): MediaAttachment {
+  if (!value || typeof value !== "object") return { kind: "none" };
+  const media = value as Partial<Extract<MediaAttachment, { kind: "photo" | "video" }>> & { kind?: string };
+  if (media.kind === "photo" && typeof media.dataUrl === "string" && isMediaRef(media.dataUrl)) {
+    return { kind: "photo", name: asString(media.name) || "photo", dataUrl: media.dataUrl };
+  }
+  if (media.kind === "video") {
+    const thumbnail = typeof media.thumbnailDataUrl === "string" && isMediaRef(media.thumbnailDataUrl)
+      ? media.thumbnailDataUrl
+      : undefined;
+    return {
+      kind: "video",
+      name: asString(media.name) || "video",
+      mime: asString((media as { mime?: unknown }).mime) || "video/mp4",
+      size: Number.isFinite(Number((media as { size?: unknown }).size)) ? Number((media as { size?: unknown }).size) : 0,
+      ...(thumbnail ? { thumbnailDataUrl: thumbnail } : {}),
+    };
+  }
+  return { kind: "none" };
+}
+
+function readSubmission(value: unknown): Submission | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Partial<Submission>;
-  if (typeof item.id !== "string" || typeof item.name !== "string" || !item.estimate) return null;
-  const lines = asLines(item.estimate.lines);
-  if (!lines.length) return null;
-  const total = lines.reduce((sum, line) => sum + line.amount, 0);
-  const status = item.status === "approved" ? "approved" : "pending";
+  if (typeof item.id !== "string" || !item.id) return null;
+  if (item.status !== "pending" && item.status !== "approved" && item.status !== "hold") return null;
+  if (typeof item.name !== "string" || typeof item.issue !== "string") return null;
+  const scope = Array.isArray(item.scope) ? item.scope.filter((step) => typeof step === "string") : [];
   return {
     id: item.id,
-    createdAt: Number(item.createdAt) || Date.now(),
-    status,
+    createdAt: asString(item.createdAt) || new Date().toISOString(),
+    status: item.status,
+    trade: asString(item.trade) || "Home Services",
     name: item.name,
-    phone: typeof item.phone === "string" ? item.phone : "",
-    email: typeof item.email === "string" ? item.email : "",
-    address: typeof item.address === "string" ? item.address : "",
-    trade: typeof item.trade === "string" ? item.trade : "Home Services",
-    issue: typeof item.issue === "string" ? item.issue : "",
-    equipment: typeof item.equipment === "string" ? item.equipment : "Home equipment",
-    scope: Array.isArray(item.scope) ? item.scope.filter((line): line is string => typeof line === "string") : [],
-    photo: typeof item.photo === "string" ? item.photo : null,
-    video:
-      item.video && typeof item.video === "object"
-        ? {
-            name: typeof item.video.name === "string" ? item.video.name : "video",
-            type: typeof item.video.type === "string" ? item.video.type : "",
-            size: Number(item.video.size) || 0,
-            duration: item.video.duration == null ? null : Number(item.video.duration),
-            thumbnail: typeof item.video.thumbnail === "string" ? item.video.thumbnail : null,
-          }
-        : null,
-    estimate: {
-      headline: typeof item.estimate.headline === "string" ? item.estimate.headline : "Free estimate",
-      lines,
-      note: typeof item.estimate.note === "string" ? item.estimate.note : "",
-      total,
-      label: "Free Estimate",
-    },
-    approvedAt: item.approvedAt == null ? null : Number(item.approvedAt),
-    booking:
-      item.booking && typeof item.booking === "object" && Number.isFinite(Number(item.booking.start))
-        ? {
-            start: Number(item.booking.start),
-            label: typeof item.booking.label === "string" ? item.booking.label : "",
-            link: typeof item.booking.link === "string" ? item.booking.link : "",
-          }
-        : null,
-    message: typeof item.message === "string" ? item.message : null,
+    phone: asString(item.phone),
+    email: asString(item.email),
+    address: asString(item.address),
+    equipment: asString(item.equipment),
+    issue: item.issue,
+    scope,
+    lines: readLines(item.lines),
+    note: asString(item.note),
+    laborRate: Number.isFinite(Number(item.laborRate)) ? Number(item.laborRate) : DEFAULT_PROFILE.laborRate,
+    media: readMedia(item.media),
+    ...(asString(item.approvedAt) ? { approvedAt: asString(item.approvedAt) } : {}),
+    ...(asString(item.scheduledFor) ? { scheduledFor: asString(item.scheduledFor) } : {}),
+    ...(asString(item.businessName) ? { businessName: asString(item.businessName) } : {}),
   };
 }
 
-export function readSubmissions(): Submission[] {
+function loadFromStorage(): Submission[] {
+  if (!canUseStorage()) return [];
   try {
     const raw = localStorage.getItem(SUBMISSIONS_KEY);
     if (!raw) return [];
-    const data = JSON.parse(raw) as unknown;
-    if (!Array.isArray(data)) return [];
-    return data.map(asSubmission).filter((item): item is Submission => item !== null);
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((item) => {
+      const submission = readSubmission(item);
+      return submission ? [submission] : [];
+    });
   } catch {
     return [];
   }
 }
 
-function withoutMedia(item: Submission, index: number, dropIndex: number): Submission {
-  if (index !== dropIndex) return item;
-  return {
-    ...item,
-    photo: null,
-    video: item.video ? { ...item.video, thumbnail: null } : null,
-  };
+function notify() {
+  listeners.forEach((listener) => listener());
 }
 
-/** Persist submissions, shedding media then older rows if the quota is tight. */
-export function writeSubmissions(list: Submission[]) {
-  let attempt = list.slice(0, 30);
-  for (let pass = 0; pass < 48; pass += 1) {
-    try {
-      localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(attempt));
-      return;
-    } catch {
-      const mediaIndex = attempt.findIndex((item) => item.photo || item.video?.thumbnail);
-      if (mediaIndex >= 0) {
-        attempt = attempt.map((item, index) => withoutMedia(item, index, mediaIndex));
-      } else if (attempt.length > 1) {
-        attempt = attempt.slice(0, -1);
-      } else {
-        try {
-          localStorage.removeItem(SUBMISSIONS_KEY);
-        } catch {
-          /* ignore */
-        }
-        return;
-      }
-    }
-  }
-}
-
-export function broadcastIntake(message: IntakeMessage) {
+function broadcast() {
+  if (typeof BroadcastChannel === "undefined") return;
   try {
     const channel = new BroadcastChannel(CHANNEL_NAME);
-    channel.postMessage(message);
+    channel.postMessage({ type: "intake", at: Date.now() });
     channel.close();
   } catch {
-    /* BroadcastChannel is unavailable — the storage event still covers other tabs */
+    /* private mode */
   }
 }
 
-export function subscribeIntake(listener: () => void) {
-  // Defer the read. A storage listener that touches localStorage while the
-  // other page is still inside setItem deadlocks the two documents.
-  let timer = 0;
-  const schedule = () => {
-    window.clearTimeout(timer);
-    timer = window.setTimeout(listener, 0);
-  };
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === SUBMISSIONS_KEY || event.key === null) schedule();
-  };
-  window.addEventListener("storage", onStorage);
-  let channel: BroadcastChannel | null = null;
-  try {
-    channel = new BroadcastChannel(CHANNEL_NAME);
-    channel.onmessage = () => schedule();
-  } catch {
-    channel = null;
+function slimMedia(submission: Submission): Submission {
+  if (submission.media.kind === "photo") {
+    return { ...submission, media: { kind: "none" } };
   }
+  if (submission.media.kind === "video") {
+    return {
+      ...submission,
+      media: {
+        kind: "video",
+        name: submission.media.name,
+        mime: submission.media.mime,
+        size: submission.media.size,
+      },
+    };
+  }
+  return submission;
+}
+
+function persist(list: Submission[]) {
+  if (!canUseStorage()) throw new Error("This browser cannot store the estimate.");
+  const attempts = [list.slice(0, 40), list.slice(0, 40).map(slimMedia), list.slice(0, 8).map(slimMedia)];
+  let saved: Submission[] | null = null;
+  let failure: unknown;
+  for (const attempt of attempts) {
+    try {
+      localStorage.setItem(SUBMISSIONS_KEY, JSON.stringify(attempt));
+      saved = attempt;
+      break;
+    } catch (error) {
+      failure = error;
+    }
+  }
+  if (!saved) {
+    throw failure instanceof Error ? failure : new Error("Could not store the estimate.");
+  }
+  snapshot = saved;
+  notify();
+  broadcast();
+  return saved;
+}
+
+snapshot = loadFromStorage();
+
+function reloadSnapshot() {
+  snapshot = loadFromStorage();
+  notify();
+}
+
+if (typeof window !== "undefined") {
+  // Defer the read. Touching localStorage inside the other document's
+  // storage event deadlocks the quote page and the dashboard.
+  window.addEventListener("storage", (event) => {
+    if (event.key !== null && event.key !== SUBMISSIONS_KEY) return;
+    window.setTimeout(reloadSnapshot, 0);
+  });
+  if (typeof BroadcastChannel !== "undefined") {
+    try {
+      const channel = new BroadcastChannel(CHANNEL_NAME);
+      channel.onmessage = () => {
+        window.setTimeout(reloadSnapshot, 0);
+      };
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+export function getSubmissionsSnapshot() {
+  return snapshot;
+}
+
+export function subscribeSubmissions(listener: () => void) {
+  listeners.add(listener);
   return () => {
-    window.clearTimeout(timer);
-    window.removeEventListener("storage", onStorage);
-    channel?.close();
+    listeners.delete(listener);
   };
 }
 
-function readFile(file: File) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("read"));
-    reader.readAsDataURL(file);
+export function quoteTotal(submission: { lines: EstimateLine[] }) {
+  return submission.lines.reduce((sum, line) => sum + (Number.isFinite(line.price) ? line.price : 0), 0);
+}
+
+export function money(value: number) {
+  const amount = Math.round(Number.isFinite(value) ? value : 0);
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 0,
+  }).format(amount);
+}
+
+export type DashboardLine = {
+  id: string;
+  label: string;
+  description: string;
+  price: number;
+};
+
+export type DashboardEstimate = {
+  id: string;
+  createdAt: string;
+  source: string;
+  status: "pending_approval" | "approved" | "hold";
+  trade: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  address: string;
+  equipment: string;
+  issueTitle: string;
+  issueSummary: string;
+  urgency: string;
+  transcript: string;
+  media: Array<{ type: string; url: string; label: string; timestamp: string }>;
+  scopeOfWork: string[];
+  lineItems: DashboardLine[];
+  total: number;
+  ownerNote: string;
+  approvedAt: string | null;
+};
+
+function apiStatus(status: Submission["status"]): DashboardEstimate["status"] {
+  if (status === "approved") return "approved";
+  if (status === "hold") return "hold";
+  return "pending_approval";
+}
+
+function localStatus(status: string): Submission["status"] | null {
+  if (status === "approved") return "approved";
+  if (status === "hold") return "hold";
+  if (status === "pending" || status === "pending_approval") return "pending";
+  return null;
+}
+
+function isMediaRef(value: string) {
+  return value.startsWith("data:image/") || /^https?:\/\//i.test(value);
+}
+
+export function toDashboardEstimate(submission: Submission): DashboardEstimate {
+  const media: DashboardEstimate["media"] = [];
+  if (submission.media.kind === "photo") {
+    media.push({
+      type: "photo",
+      url: submission.media.dataUrl,
+      label: submission.media.name,
+      timestamp: submission.createdAt,
+    });
+  } else if (submission.media.kind === "video") {
+    media.push({
+      type: "video",
+      url: submission.media.thumbnailDataUrl ?? "",
+      label: submission.media.name,
+      timestamp: submission.createdAt,
+    });
+  }
+  const title = submission.issue.split("\n")[0].slice(0, 140);
+  return {
+    id: submission.id,
+    createdAt: submission.createdAt,
+    source: "quote",
+    status: apiStatus(submission.status),
+    trade: submission.trade,
+    customerName: submission.name,
+    phone: submission.phone,
+    email: submission.email,
+    address: submission.address,
+    equipment: submission.equipment,
+    issueTitle: title,
+    issueSummary: submission.issue,
+    urgency: "normal",
+    transcript: "",
+    media,
+    scopeOfWork: [...submission.scope],
+    lineItems: submission.lines.map((line) => ({
+      id: line.id,
+      label: line.label,
+      description: line.detail,
+      price: line.price,
+    })),
+    total: quoteTotal(submission),
+    ownerNote: submission.note,
+    approvedAt: submission.approvedAt ?? null,
+  };
+}
+
+export function fromDashboardEstimate(value: unknown): Submission | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Partial<DashboardEstimate>;
+  if (typeof item.id !== "string" || !item.id) return null;
+  const status = localStatus(asString(item.status));
+  if (!status) return null;
+  const name = asString(item.customerName).trim();
+  const title = asString(item.issueTitle).trim();
+  const summary = asString(item.issueSummary).trim();
+  const issue = summary && title && summary !== title ? `${title} — ${summary}` : summary || title;
+  if (!name || !issue) return null;
+  const lines: EstimateLine[] = [];
+  if (Array.isArray(item.lineItems)) {
+    for (const line of item.lineItems) {
+      if (!line || typeof line !== "object") continue;
+      const label = asString(line.label).trim();
+      if (!label) continue;
+      const price = Number(line.price);
+      lines.push({
+        id: asString(line.id) || makeId(),
+        label,
+        detail: asString(line.description),
+        price: Number.isFinite(price) ? Math.max(0, Math.round(price)) : 0,
+      });
+    }
+  }
+  if (lines.length === 0 && Number.isFinite(Number(item.total))) {
+    lines.push({
+      id: "total",
+      label: "Free estimate",
+      detail: "",
+      price: Math.max(0, Math.round(Number(item.total))),
+    });
+  }
+  const remoteMedia = Array.isArray(item.media) ? item.media : [];
+  const first = remoteMedia.find((entry) => entry && typeof entry.url === "string" && entry.url);
+  let media: MediaAttachment = { kind: "none" };
+  if (first && typeof first.url === "string") {
+    const type = asString(first.type).toLowerCase();
+    if (type.includes("video")) {
+      media = {
+        kind: "video",
+        name: asString(first.label) || "video",
+        mime: "video/mp4",
+        size: 0,
+        ...(isMediaRef(first.url) ? { thumbnailDataUrl: first.url } : {}),
+      };
+    } else if (isMediaRef(first.url)) {
+      media = { kind: "photo", name: asString(first.label) || "photo", dataUrl: first.url };
+    }
+  }
+  const scope = Array.isArray(item.scopeOfWork) ? item.scopeOfWork.filter((step) => typeof step === "string") : [];
+  const approvedAt = asString(item.approvedAt);
+  return {
+    id: item.id,
+    createdAt: asString(item.createdAt) || new Date().toISOString(),
+    status,
+    trade: asString(item.trade) || "Home Services",
+    name,
+    phone: asString(item.phone),
+    email: asString(item.email),
+    address: asString(item.address),
+    equipment: asString(item.equipment),
+    issue,
+    scope,
+    lines,
+    note: asString(item.ownerNote),
+    laborRate: DEFAULT_PROFILE.laborRate,
+    media,
+    ...(approvedAt ? { approvedAt } : {}),
+  };
+}
+
+function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) {
+  if (typeof fetch !== "function") return;
+  const init: RequestInit = { method };
+  if (body !== undefined) {
+    init.headers = { "Content-Type": "application/json" };
+    init.body = JSON.stringify(body);
+  }
+  void fetch(url, init).catch(() => {
+    /* Render cold start or offline — the local copy still stands */
   });
 }
 
-function loadImage(src: string) {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("image"));
-    image.src = src;
+export function publishEstimate(submission: Submission) {
+  sendEstimate(VISUAL_INTAKE_API, "POST", toDashboardEstimate(submission));
+}
+
+export function patchEstimate(submission: Submission) {
+  const estimate = toDashboardEstimate(submission);
+  sendEstimate(`${VISUAL_INTAKE_API}/${encodeURIComponent(submission.id)}`, "PATCH", {
+    status: estimate.status,
+    lineItems: estimate.lineItems,
+    total: estimate.total,
+    ownerNote: estimate.ownerNote,
+    approvedAt: estimate.approvedAt,
   });
 }
 
-/** Shrink a homeowner photo to a small JPEG data URL so localStorage stays reliable. */
-export async function compressPhoto(file: File): Promise<string | null> {
-  if (!file.type.startsWith("image/") || file.size > 20_000_000) return null;
+export function deleteRemoteEstimates() {
+  sendEstimate(VISUAL_INTAKE_API, "DELETE");
+}
+
+/** Null means the request failed. An empty array is a real empty desk. */
+export async function fetchRemoteEstimates(): Promise<Submission[] | null> {
+  if (typeof fetch !== "function") return null;
   try {
-    let source: CanvasImageSource | null = null;
-    let width = 0;
-    let height = 0;
-    if (typeof createImageBitmap === "function") {
-      try {
-        const bitmap = await createImageBitmap(file);
-        source = bitmap;
-        width = bitmap.width;
-        height = bitmap.height;
-      } catch {
-        source = null;
-      }
-    }
-    if (!source) {
-      const dataUrl = await readFile(file);
-      const image = await loadImage(dataUrl);
-      source = image;
-      width = image.naturalWidth;
-      height = image.naturalHeight;
-    }
-    if (!width || !height) return null;
-    const scale = Math.min(1, 960 / Math.max(width, height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(width * scale));
-    canvas.height = Math.max(1, Math.round(height * scale));
-    const context = canvas.getContext("2d");
-    if (!context) return null;
-    context.drawImage(source, 0, 0, canvas.width, canvas.height);
-    if ("close" in source) (source as { close?: () => void }).close?.();
-    let quality = 0.72;
-    let url = canvas.toDataURL("image/jpeg", quality);
-    while (url.length > PHOTO_CHAR_BUDGET && quality > 0.42) {
-      quality -= 0.08;
-      url = canvas.toDataURL("image/jpeg", quality);
-    }
-    return url.startsWith("data:image/") ? url : null;
+    const response = await fetch(VISUAL_INTAKE_API, { cache: "no-store" });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { estimates?: unknown };
+    if (!data || !Array.isArray(data.estimates)) return null;
+    return data.estimates.flatMap((item) => {
+      const submission = fromDashboardEstimate(item);
+      return submission ? [submission] : [];
+    });
   } catch {
     return null;
   }
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number) {
-  return new Promise<T>((resolve, reject) => {
-    const timer = window.setTimeout(() => reject(new Error("timeout")), ms);
-    promise.then(
-      (value) => {
-        window.clearTimeout(timer);
-        resolve(value);
-      },
-      (error) => {
-        window.clearTimeout(timer);
-        reject(error);
-      },
-    );
-  });
-}
-
-async function grabVideoFrame(file: File): Promise<{ duration: number | null; thumbnail: string | null }> {
-  const url = URL.createObjectURL(file);
-  const video = document.createElement("video");
-  video.muted = true;
-  video.playsInline = true;
-  video.preload = "auto";
-  video.src = url;
-  try {
-    await new Promise<void>((resolve, reject) => {
-      video.onloadeddata = () => resolve();
-      video.onerror = () => reject(new Error("video"));
-    });
-    const duration = Number.isFinite(video.duration) ? video.duration : null;
-    if (video.readyState < 2) {
-      await new Promise<void>((resolve) => {
-        video.onseeked = () => resolve();
-        try {
-          video.currentTime = Math.min(0.2, duration ?? 0.2);
-        } catch {
-          resolve();
-        }
-      });
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = 640;
-    canvas.height = 360;
-    const context = canvas.getContext("2d");
-    if (!context) return { duration, thumbnail: null };
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const thumbnail = canvas.toDataURL("image/jpeg", 0.7);
-    return { duration, thumbnail: thumbnail.startsWith("data:image/") ? thumbnail : null };
-  } finally {
-    URL.revokeObjectURL(url);
-    video.removeAttribute("src");
-    video.load();
-  }
-}
-
-/** Keep a thumbnail and metadata. The video file itself is never written to localStorage. */
-export async function captureVideo(file: File): Promise<VideoMeta> {
-  const meta: VideoMeta = {
-    name: file.name || "walkthrough.mp4",
-    type: file.type || "video/mp4",
-    size: file.size,
-    duration: null,
-    thumbnail: null,
+function sanitizeProfile(value: Partial<OwnerProfile> | null | undefined): OwnerProfile {
+  const trades = Array.isArray(value?.trades)
+    ? TRADES.filter((trade) => value.trades?.includes(trade))
+    : [...DEFAULT_PROFILE.trades];
+  const rate = Number(value?.laborRate);
+  return {
+    ownerName: asString(value?.ownerName).slice(0, 80),
+    businessName: asString(value?.businessName).slice(0, 80),
+    phone: asString(value?.phone).slice(0, 32),
+    email: asString(value?.email).slice(0, 120),
+    trades,
+    laborRate: Number.isFinite(rate) && rate >= 0 ? Math.min(9999, Math.round(rate)) : DEFAULT_PROFILE.laborRate,
   };
-  if (!file.type.startsWith("video/") || file.size > VIDEO_BYTE_CAP) return meta;
+}
+
+export function loadProfile(): OwnerProfile {
+  if (!canUseStorage()) return { ...DEFAULT_PROFILE, trades: [...DEFAULT_PROFILE.trades] };
   try {
-    const frame = await withTimeout(grabVideoFrame(file), 2500);
-    return { ...meta, duration: frame.duration, thumbnail: frame.thumbnail };
+    const raw = localStorage.getItem(PROFILE_KEY);
+    if (!raw) return { ...DEFAULT_PROFILE, trades: [...DEFAULT_PROFILE.trades] };
+    return sanitizeProfile(JSON.parse(raw) as Partial<OwnerProfile>);
   } catch {
-    return meta;
+    return { ...DEFAULT_PROFILE, trades: [...DEFAULT_PROFILE.trades] };
   }
 }
 
-export async function readUpload(file: File | null): Promise<{ photo: string | null; video: VideoMeta | null }> {
-  if (!file) return { photo: null, video: null };
-  if (file.type.startsWith("image/")) return { photo: await compressPhoto(file), video: null };
-  if (file.type.startsWith("video/")) return { photo: null, video: await captureVideo(file) };
-  return { photo: null, video: null };
+export function saveProfile(profile: OwnerProfile) {
+  const clean = sanitizeProfile(profile);
+  if (canUseStorage()) {
+    try {
+      localStorage.setItem(PROFILE_KEY, JSON.stringify(clean));
+    } catch {
+      /* keep the in-memory edit even if storage is full */
+    }
+  }
+  return clean;
 }
 
-function newId() {
-  return `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+export function clearSubmissions() {
+  if (canUseStorage()) {
+    try {
+      localStorage.removeItem(SUBMISSIONS_KEY);
+    } catch {
+      /* ignore */
+    }
+  }
+  snapshot = [];
+  notify();
+  broadcast();
+  deleteRemoteEstimates();
 }
 
-export async function createSubmission(input: {
+function hoursLabel(hours: number) {
+  const text = hours.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
+  return `${text} hr`;
+}
+
+type Recipe = {
+  test: RegExp;
+  equipment: string;
+  scope: string[];
+  parts: Array<{ label: string; detail: string; price: number }>;
+  laborHours: number;
+  laborDetail: string;
+};
+
+const RECIPES: Record<string, Recipe[]> = {
+  HVAC: [
+    {
+      test: /furnace|ignit|flame sensor|no heat|not heating|won't heat|wont heat|blower/i,
+      equipment: "Furnace",
+      scope: [
+        "Confirm the thermostat is calling for heat, and that power and gas are present at the unit.",
+        "Inspect the hot-surface igniter, flame sensor, and limit switches before any parts are condemned.",
+        "After the repair, prove ignition and check temperature rise and combustion safety.",
+      ],
+      parts: [
+        { label: "Diagnostic & safety check", detail: "Electrical, gas, airflow, and combustion safety", price: 129 },
+        { label: "Igniter / flame sensor assembly", detail: "Hot-surface igniter and flame sensor, OEM-style", price: 186 },
+      ],
+      laborHours: 2.25,
+      laborDetail: "Pull the burner assembly, replace the igniter and flame sensor, and prove ignition",
+    },
+    {
+      test: /\bac\b|air conditioning|condenser|cooling|won't cool|wont cool|not cooling/i,
+      equipment: "Air conditioner",
+      scope: [
+        "Check the thermostat call, the disconnect, and whether the condenser is trying to start.",
+        "Read pressures and temperature split before recommending a charge or a part.",
+        "Confirm condensate, the contactor, and the capacitor, then verify cooling at the supply.",
+      ],
+      parts: [
+        { label: "Diagnostic & safety check", detail: "Electrical, refrigerant circuit, and airflow", price: 129 },
+        { label: "Contactor and capacitor", detail: "Common no-cool electrical parts, replaced only if they fail the test", price: 164 },
+      ],
+      laborHours: 2,
+      laborDetail: "Test the outdoor unit, replace failed electrical parts, and verify the temperature split",
+    },
+    {
+      test: /[\s\S]*/,
+      equipment: "HVAC system",
+      scope: [
+        "Confirm what the system is doing at the thermostat and at the equipment.",
+        "Inspect power, airflow, and the safety controls tied to the complaint.",
+        "Price only the repair the inspection supports, then prove operation.",
+      ],
+      parts: [
+        { label: "Diagnostic & safety check", detail: "Electrical, airflow, and equipment inspection", price: 129 },
+        { label: "Repair materials", detail: "Common service parts held for this visit", price: 95 },
+      ],
+      laborHours: 2,
+      laborDetail: "Diagnose the complaint and complete the repair the inspection supports",
+    },
+  ],
+  Plumbing: [
+    {
+      test: /water heater|no hot water|pilot|tankless/i,
+      equipment: "Water heater",
+      scope: [
+        "Confirm power or gas, the cold-water supply, and whether the tank is calling for heat.",
+        "Inspect the thermocouple or igniter, the T&P valve, and visible leaks.",
+        "Restore hot water and check for leaks before leaving.",
+      ],
+      parts: [
+        { label: "Diagnostic & safety check", detail: "Gas or electrical supply, venting, and leak check", price: 119 },
+        { label: "Thermocouple / igniter assembly", detail: "Common no-hot-water parts, used only if the test fails", price: 78 },
+      ],
+      laborHours: 1.75,
+      laborDetail: "Test the heater, replace the failed ignition part, and confirm hot water",
+    },
+    {
+      test: /leak|drip|pipe|faucet|supply|valve|burst/i,
+      equipment: "Supply plumbing",
+      scope: [
+        "Isolate the leak and confirm whether it is a supply fitting, a valve, or a fixture.",
+        "Shut the water off only as far as the repair requires.",
+        "Restore water, bleed air, and check the repair under pressure.",
+      ],
+      parts: [
+        { label: "Diagnostic & leak isolation", detail: "Find the fitting and protect the surrounding finish", price: 99 },
+        { label: "Supply line and valve kit", detail: "Stop, supply line, and fittings for a typical fixture leak", price: 86 },
+      ],
+      laborHours: 1.75,
+      laborDetail: "Replace the leaking supply parts and prove the joint under pressure",
+    },
+    {
+      test: /[\s\S]*/,
+      equipment: "Plumbing fixture",
+      scope: [
+        "Confirm the fixture, the shutoff, and what the water is doing.",
+        "Inspect the trap, the supply, and any visible damage before opening a wall.",
+        "Complete the repair the inspection supports and test it before leaving.",
+      ],
+      parts: [
+        { label: "Diagnostic visit", detail: "Fixture, shutoff, and drain inspection", price: 99 },
+        { label: "Repair materials", detail: "Common fixture and trap parts", price: 74 },
+      ],
+      laborHours: 1.5,
+      laborDetail: "Repair the fixture the inspection identifies",
+    },
+  ],
+  Roofing: [
+    {
+      test: /leak|shingle|flashing|missing|storm|drip/i,
+      equipment: "Roof",
+      scope: [
+        "Walk the slope the homeowner showed and mark the leak path from the attic side when it is safe.",
+        "Inspect shingles, pipe boots, and step flashing around the wet area.",
+        "Seal or replace only the failed detail, then hose-check when weather allows.",
+      ],
+      parts: [
+        { label: "Roof inspection", detail: "Leak trace, flashing, and shingle check", price: 149 },
+        { label: "Shingle and flashing kit", detail: "Architectural shingles, ice-and-water, and step flashing", price: 220 },
+      ],
+      laborHours: 3,
+      laborDetail: "Open the failed detail, replace the flashing or shingles, and reseal",
+    },
+    {
+      test: /[\s\S]*/,
+      equipment: "Roof",
+      scope: [
+        "Review the photos and the area the homeowner can safely show from the ground or attic.",
+        "Price a focused repair rather than a full replacement until the roof is seen up close.",
+        "Confirm ventilation and soft decking only if the inspection finds them.",
+      ],
+      parts: [
+        { label: "Roof inspection", detail: "Visual inspection of the reported area", price: 149 },
+        { label: "Repair materials", detail: "Sealant, shingles, and flashing allowance", price: 160 },
+      ],
+      laborHours: 2.5,
+      laborDetail: "Complete the repair the inspection supports",
+    },
+  ],
+  "Auto Detailing": [
+    {
+      test: /ceramic|paint|swirl|scratch|polish|oxid/i,
+      equipment: "Paint",
+      scope: [
+        "Wash and decontaminate before judging the paint.",
+        "Inspect swirls, scratches, and oxidation in daylight and note what a polish can and cannot remove.",
+        "Polish and seal only the panels the inspection supports.",
+      ],
+      parts: [
+        { label: "Wash and paint inspection", detail: "Decontamination and a panel-by-panel paint read", price: 79 },
+        { label: "Polish and sealant", detail: "Single-stage polish compound and a durable sealant", price: 180 },
+      ],
+      laborHours: 4,
+      laborDetail: "Correct the paint the inspection marked and apply sealant",
+    },
+    {
+      test: /[\s\S]*/,
+      equipment: "Vehicle",
+      scope: [
+        "Confirm interior, exterior, or both from the photos and the owner's note.",
+        "Inspect stains, pet hair, and paint condition before promising a result.",
+        "Detail only the scope the inspection supports.",
+      ],
+      parts: [
+        { label: "Inspection and prep wash", detail: "Exterior wash and interior condition notes", price: 69 },
+        { label: "Detailing products", detail: "Interior cleaner, protectant, and exterior sealant", price: 85 },
+      ],
+      laborHours: 3,
+      laborDetail: "Complete the interior and exterior detail described above",
+    },
+  ],
+  "Home Services": [
+    {
+      test: /[\s\S]*/,
+      equipment: "Home",
+      scope: [
+        "Confirm the room, the access, and what the homeowner wants fixed.",
+        "Inspect the surrounding finish so the repair does not create a second job.",
+        "Complete the described repair and walk the result with the homeowner.",
+      ],
+      parts: [
+        { label: "On-site assessment", detail: "Look at the reported issue and protect the work area", price: 89 },
+        { label: "Materials allowance", detail: "Fasteners, patch, and finish materials for a small repair", price: 120 },
+      ],
+      laborHours: 2,
+      laborDetail: "Complete the repair described in the request",
+    },
+  ],
+};
+
+function recipeFor(trade: string, issue: string) {
+  const list = RECIPES[trade] ?? RECIPES["Home Services"];
+  return list.find((recipe) => recipe.test.test(issue)) ?? list[list.length - 1];
+}
+
+export function buildEstimate(input: { trade: string; issue: string; equipment: string; laborRate: number }) {
+  const recipe = recipeFor(input.trade, input.issue);
+  const rate = Number.isFinite(input.laborRate) && input.laborRate >= 0 ? Math.round(input.laborRate) : DEFAULT_PROFILE.laborRate;
+  const equipment = input.equipment.trim() || recipe.equipment;
+  const lines: EstimateLine[] = [
+    ...recipe.parts.map((part, index) => ({
+      id: `part-${index + 1}`,
+      label: part.label,
+      detail: part.detail,
+      price: part.price,
+    })),
+    {
+      id: "labor",
+      label: "Labor",
+      detail: `${hoursLabel(recipe.laborHours)} × ${money(rate)}/hr shop rate — ${recipe.laborDetail}`,
+      price: Math.round(recipe.laborHours * rate),
+    },
+  ];
+  return {
+    equipment,
+    scope: recipe.scope,
+    lines,
+    note: "Free estimate pending owner approval. The shop can edit these prices before the official quote is sent.",
+    laborRate: rate,
+  };
+}
+
+export function createSubmission(input: {
+  trade: string;
   name: string;
   phone: string;
   email: string;
   address: string;
-  trade: string;
+  equipment: string;
   issue: string;
-  file: File | null;
-}): Promise<Submission> {
-  const profile = readProfile();
-  const built = buildEstimate(input.trade, input.issue, profile.laborRate);
-  const media = await readUpload(input.file);
-  const submission: Submission = {
-    id: newId(),
-    createdAt: Date.now(),
+  media: MediaAttachment;
+}): Submission {
+  const profile = loadProfile();
+  const estimate = buildEstimate({
+    trade: input.trade,
+    issue: input.issue,
+    equipment: input.equipment,
+    laborRate: profile.laborRate,
+  });
+  return {
+    id: makeId(),
+    createdAt: new Date().toISOString(),
     status: "pending",
+    trade: input.trade,
     name: input.name.trim(),
     phone: input.phone.trim(),
     email: input.email.trim(),
     address: input.address.trim(),
-    trade: input.trade,
+    equipment: estimate.equipment,
     issue: input.issue.trim(),
-    equipment: built.equipment,
-    scope: built.scope,
-    photo: media.photo,
-    video: media.video,
-    estimate: built.estimate,
-    approvedAt: null,
-    booking: null,
-    message: null,
+    scope: estimate.scope,
+    lines: estimate.lines,
+    note: estimate.note,
+    laborRate: estimate.laborRate,
+    media: input.media,
   };
-  const next = [submission, ...readSubmissions().filter((item) => item.id !== submission.id)];
-  writeSubmissions(next);
-  broadcastIntake({ type: "upsert", id: submission.id });
-  return submission;
 }
 
-function bookingStart(now: number) {
-  const date = new Date(now);
-  date.setHours(14, 0, 0, 0);
-  return date.getTime();
+export function appendSubmission(submission: Submission) {
+  const next = [submission, ...getSubmissionsSnapshot().filter((item) => item.id !== submission.id)];
+  const saved = persist(next);
+  publishEstimate(submission);
+  return saved;
 }
 
-export function approveSubmission(submission: Submission, edits: { lines: LineItem[]; note: string }, now = Date.now()): Submission {
-  const lines = edits.lines.map((line) => ({
-    id: line.id,
-    label: line.label,
-    amount: dollars(Number(line.amount)),
-  }));
-  const total = lines.reduce((sum, line) => sum + line.amount, 0);
-  const start = bookingStart(now);
-  const label = formatWhen(start, now);
-  const link = `${window.location.origin}/quote?booking=${encodeURIComponent(submission.id)}`;
-  const message = `Official quote approved for ${submission.name}. ${formatMoney(total)} confirmed for ${submission.equipment.toLowerCase()} at ${submission.address}. Booking link: ${link}`;
+function visitOnToday(from = new Date()) {
+  const date = new Date(from);
+  const hour = Math.min(17, Math.max(8, date.getHours()));
+  date.setHours(hour, 0, 0, 0);
+  return date.toISOString();
+}
+
+function applyDecision(
+  id: string,
+  status: "approved" | "hold",
+  lines: EstimateLine[],
+  note: string,
+  fallback?: Submission,
+) {
+  const profile = loadProfile();
+  let updated: Submission | null = null;
+  const current = getSubmissionsSnapshot();
+  const source = current.some((item) => item.id === id) || !fallback ? current : [fallback, ...current];
+  const next = source.map((item) => {
+    if (item.id !== id) return item;
+    const cleanLines = readLines(lines);
+    const cleanNote = note.slice(0, 800);
+    if (status === "hold") {
+      const next: Submission = { ...item, lines: cleanLines, note: cleanNote, status: "hold" };
+      delete next.approvedAt;
+      updated = next;
+      return updated;
+    }
+    updated = {
+      ...item,
+      lines: cleanLines,
+      note: cleanNote,
+      status: "approved",
+      approvedAt: new Date().toISOString(),
+      scheduledFor: item.scheduledFor || visitOnToday(),
+      businessName: profile.businessName,
+    };
+    return updated;
+  });
+  if (!updated) return null;
+  persist(next);
+  patchEstimate(updated);
+  return updated;
+}
+
+export function approveSubmission(id: string, lines: EstimateLine[], note: string, fallback?: Submission) {
+  return applyDecision(id, "approved", lines, note, fallback);
+}
+
+export function holdSubmission(id: string, lines: EstimateLine[], note: string, fallback?: Submission) {
+  return applyDecision(id, "hold", lines, note, fallback);
+}
+
+function drawJpeg(source: CanvasImageSource, width: number, height: number, maxEdge: number, quality: number) {
+  const scale = Math.min(1, maxEdge / Math.max(width, height, 1));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Canvas is not available.");
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
+export async function compressPhoto(file: File) {
+  const bitmap = await createImageBitmap(file);
+  try {
+    let edge = 960;
+    let quality = 0.72;
+    let dataUrl = drawJpeg(bitmap, bitmap.width, bitmap.height, edge, quality);
+    while (dataUrl.length > 140_000 && (edge > 420 || quality > 0.46)) {
+      edge = Math.max(420, Math.round(edge * 0.8));
+      quality = Math.max(0.46, Number((quality - 0.08).toFixed(2)));
+      dataUrl = drawJpeg(bitmap, bitmap.width, bitmap.height, edge, quality);
+    }
+    if (!dataUrl.startsWith("data:image/")) throw new Error("Could not compress the photo.");
+    return dataUrl;
+  } finally {
+    bitmap.close();
+  }
+}
+
+function captureVideoFrame(file: File) {
+  return new Promise<string | undefined>((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    let settled = false;
+    const finish = (value?: string) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      video.removeAttribute("src");
+      video.load();
+      resolve(value);
+    };
+    const timer = window.setTimeout(() => finish(), 2500);
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    video.onerror = () => finish();
+    video.onloadeddata = () => {
+      try {
+        if (video.videoWidth < 2 || video.videoHeight < 2) {
+          finish();
+          return;
+        }
+        const dataUrl = drawJpeg(video, video.videoWidth, video.videoHeight, 640, 0.7);
+        finish(dataUrl.length < 180_000 ? dataUrl : undefined);
+      } catch {
+        finish();
+      }
+    };
+    video.src = url;
+  });
+}
+
+export async function readVideoAttachment(file: File): Promise<Extract<MediaAttachment, { kind: "video" }>> {
+  const thumbnailDataUrl = await captureVideoFrame(file);
   return {
-    ...submission,
-    status: "approved",
-    approvedAt: now,
-    estimate: {
-      ...submission.estimate,
-      lines,
-      note: edits.note.trim(),
-      total,
-    },
-    booking: { start, label, link },
-    message,
+    kind: "video",
+    name: file.name || "video",
+    mime: file.type || "video/mp4",
+    size: file.size,
+    ...(thumbnailDataUrl ? { thumbnailDataUrl } : {}),
   };
-}
-
-export function clearSubmissions() {
-  writeSubmissions([]);
-  broadcastIntake({ type: "clear" });
 }

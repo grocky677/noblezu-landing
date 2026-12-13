@@ -229,23 +229,6 @@ input:focus-visible {
   border-top: 1px solid var(--line);
 }
 
-.quote-link {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  margin-bottom: 4px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  color: var(--ink-soft);
-  font-size: 14px;
-  line-height: 1.25;
-  text-decoration: none;
-}
-
-.quote-link:hover {
-  background: var(--soft);
-}
-
 .workspace {
   min-width: 0;
   display: flex;

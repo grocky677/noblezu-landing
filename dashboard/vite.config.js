@@ -3,19 +3,14 @@ import { fileURLToPath } from 'node:url'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-const repoRoot = fileURLToPath(new URL('..', import.meta.url))
+const dashboardDir = path.dirname(fileURLToPath(import.meta.url))
 
 export default defineConfig({
   base: '/dashboard/',
   plugins: [react()],
   server: {
     fs: {
-      allow: [repoRoot],
-    },
-  },
-  resolve: {
-    alias: {
-      '@intake': path.join(repoRoot, 'src/liveIntake.ts'),
+      allow: [path.resolve(dashboardDir, '..')],
     },
   },
   build: {

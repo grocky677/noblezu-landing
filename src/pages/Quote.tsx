@@ -1,14 +1,17 @@
 import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { PopHeading } from "../components/PopHeading";
 import {
-  HOMEOWNER_TRADES,
+  TRADES,
+  appendSubmission,
+  compressPhoto,
   createSubmission,
-  formatMoney,
-  type HomeownerTrade,
+  money,
+  quoteTotal,
+  readVideoAttachment,
+  type MediaAttachment,
   type Submission,
 } from "../liveIntake";
 import { useRouter } from "../router";
-import "./quote.css";
 
 type Values = {
   name: string;
@@ -16,10 +19,11 @@ type Values = {
   email: string;
   address: string;
   trade: string;
+  equipment: string;
   issue: string;
 };
 
-type Errors = Partial<Record<keyof Values, string>>;
+type Errors = Partial<Record<keyof Values | "form", string>>;
 
 const EMPTY: Values = {
   name: "",
@@ -27,53 +31,53 @@ const EMPTY: Values = {
   email: "",
   address: "",
   trade: "",
+  equipment: "",
   issue: "",
 };
 
-const FIELD_ORDER: (keyof Values)[] = ["name", "phone", "email", "address", "trade", "issue"];
-
-const TRADE_PARAMS: Record<string, HomeownerTrade> = {
-  hvac: "HVAC",
-  plumbing: "Plumbing",
-  roofing: "Roofing",
-  "auto-detailing": "Auto Detailing",
-  "home-services": "Home Services",
-};
+const FIELD_ORDER: (keyof Values)[] = ["name", "phone", "email", "address", "trade", "equipment", "issue"];
 
 const STEPS = [
   {
     n: "01",
-    title: "The job",
-    body: "Tell us the trade, the address, and what the equipment is doing.",
+    title: "The trade",
+    body: "HVAC, plumbing, roofing, auto detailing, or home services. The estimate follows the work you actually need.",
   },
   {
     n: "02",
-    title: "A quick look",
-    body: "Add a photo or a short video if you have one. It is optional.",
+    title: "The problem",
+    body: "Describe the equipment and what it is doing. A photo or a short video is optional.",
   },
   {
     n: "03",
     title: "The free estimate",
-    body: "You get an itemized AI Free Estimate on this page, labeled as pending approval.",
+    body: "You get an itemized AI estimate on this page, marked pending until the owner approves it.",
   },
   {
     n: "04",
     title: "The owner",
-    body: "The estimate is sent to the business owner. Nothing is booked until they approve it.",
+    body: "The business owner reviews the intake, edits the price if needed, and sends the official quote.",
   },
 ];
 
+function oneLine(value: string) {
+  return value.replace(/[\r\n]+/g, " ").trim();
+}
+
+/** `?trade=hvac` and `?trade=auto-detailing` map onto the homeowner trade list. */
 function tradeFromSearch(search: string) {
   const raw = new URLSearchParams(search).get("trade");
   if (!raw) return "";
-  const key = raw.trim().toLowerCase().replace(/[\s_]+/g, "-");
-  if (TRADE_PARAMS[key]) return TRADE_PARAMS[key];
-  const match = HOMEOWNER_TRADES.find((trade) => trade.toLowerCase() === raw.trim().toLowerCase());
-  return match ?? "";
-}
-
-function oneLine(value: string) {
-  return value.replace(/[\r\n]+/g, " ").trim();
+  const key = raw.trim().toLowerCase().replace(/[_-]+/g, " ").replace(/\s+/g, " ");
+  const aliases: Record<string, (typeof TRADES)[number]> = {
+    hvac: "HVAC",
+    plumbing: "Plumbing",
+    roofing: "Roofing",
+    "auto detailing": "Auto Detailing",
+    detailing: "Auto Detailing",
+    "home services": "Home Services",
+  };
+  return aliases[key] ?? TRADES.find((trade) => trade.toLowerCase() === key) ?? "";
 }
 
 function validate(values: Values): Errors {
@@ -92,65 +96,125 @@ function validate(values: Values): Errors {
 export function Quote() {
   const { search } = useRouter();
   const formId = useId();
-  const pristine = useRef(true);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const mediaToken = useRef(0);
+  const tradeTouched = useRef(false);
   const [values, setValues] = useState<Values>(() => ({
     ...EMPTY,
     trade: tradeFromSearch(window.location.search),
   }));
-  const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Errors>({});
-  const [busy, setBusy] = useState(false);
-  const [formError, setFormError] = useState("");
-  const [submission, setSubmission] = useState<Submission | null>(null);
+  const [media, setMedia] = useState<MediaAttachment>({ kind: "none" });
+  const [mediaNote, setMediaNote] = useState("");
+  const [preparingMedia, setPreparingMedia] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [result, setResult] = useState<Submission | null>(null);
 
   useEffect(() => {
-    if (!pristine.current) return;
+    return () => {
+      if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  useEffect(() => {
+    if (!result) return;
+    document.getElementById("quote-confirm-title")?.focus();
+  }, [result]);
+
+  useEffect(() => {
+    if (tradeTouched.current) return;
     const trade = tradeFromSearch(search);
     if (!trade) return;
-    setValues((current) => ({ ...current, trade }));
+    setValues((current) => (current.trade === trade ? current : { ...current, trade }));
   }, [search]);
 
-  useEffect(() => {
-    if (!submission) return;
-    document.getElementById("quote-confirm-title")?.focus();
-  }, [submission]);
-
   const setField = <K extends keyof Values>(key: K, value: Values[K]) => {
-    if (key === "trade") pristine.current = false;
+    if (key === "trade") tradeTouched.current = true;
     setValues((current) => ({ ...current, [key]: value }));
   };
 
-  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const next = validate(values);
-    setErrors(next);
-    setFormError("");
-    const first = FIELD_ORDER.find((key) => next[key]);
-    if (first) {
-      document.getElementById(`${formId}-${first}`)?.focus();
+  const onFile = async (file: File | undefined) => {
+    const token = ++mediaToken.current;
+    setMediaNote("");
+    if (!file) {
+      setMedia({ kind: "none" });
+      setPreviewUrl(null);
       return;
     }
-    setBusy(true);
+    setPreparingMedia(true);
     try {
-      const saved = await createSubmission({ ...values, file });
-      setSubmission(saved);
+      if (file.type.startsWith("video/")) {
+        if (file.size > 80 * 1024 * 1024) {
+          if (token === mediaToken.current) setMediaNote("Choose a video under 80 MB.");
+          return;
+        }
+        const attachment = await readVideoAttachment(file);
+        if (token !== mediaToken.current) return;
+        setMedia(attachment);
+        setPreviewUrl(attachment.thumbnailDataUrl ?? null);
+        return;
+      }
+      if (!file.type.startsWith("image/")) {
+        if (token === mediaToken.current) setMediaNote("Choose a photo or a short video.");
+        return;
+      }
+      const dataUrl = await compressPhoto(file);
+      if (token !== mediaToken.current) return;
+      setMedia({ kind: "photo", name: file.name || "photo", dataUrl });
+      setPreviewUrl(dataUrl);
     } catch {
-      setFormError("The estimate could not be saved in this browser. Try again without the attachment.");
+      if (token === mediaToken.current) {
+        setMedia({ kind: "none" });
+        setPreviewUrl(null);
+        setMediaNote("That file could not be read. You can still send the estimate without it.");
+      }
     } finally {
-      setBusy(false);
+      if (token === mediaToken.current) setPreparingMedia(false);
     }
   };
 
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const next = validate(values);
+    if (preparingMedia) next.form = "Still preparing the photo or video. One moment, then send it again.";
+    setErrors(next);
+    const first = FIELD_ORDER.find((key) => next[key]);
+    if (first || next.form) {
+      if (first) document.getElementById(`${formId}-${first}`)?.focus();
+      return;
+    }
+    try {
+      const submission = createSubmission({ ...values, media });
+      appendSubmission(submission);
+      setResult(submission);
+    } catch {
+      setErrors({ form: "The estimate could not be saved in this browser. Free a little site storage and try again." });
+    }
+  };
+
+  const reset = () => {
+    mediaToken.current += 1;
+    tradeTouched.current = false;
+    setValues({ ...EMPTY, trade: tradeFromSearch(search || window.location.search) });
+    setErrors({});
+    setMedia({ kind: "none" });
+    setMediaNote("");
+    setPreparingMedia(false);
+    setPreviewUrl(null);
+    setResult(null);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+
   return (
-    <article className="page quote-intake" data-testid="quote-page">
+    <article className="page" data-testid="quote-page">
       <div className="band">
         <div className="wrap demo-grid">
           <div className="demo-copy">
             <p className="eyebrow">Free quote</p>
-            <PopHeading as="h1" lines={[{ text: "Get a Free" }, { text: "Visual Estimate.", italic: true }]} />
+            <PopHeading as="h1" lines={[{ text: "Get a free" }, { text: "visual estimate.", italic: true }]} />
             <p className="lede">
-              A homeowner intake for HVAC, plumbing, roofing, auto detailing, and home services. You describe the
-              issue, and Jet drafts an itemized free estimate for the business owner to approve.
+              Show the problem from home. Jet drafts an itemized free estimate for your trade and sends it to the
+              business owner. Nothing is booked until they approve it.
             </p>
             <ol className="steps">
               {STEPS.map((step) => (
@@ -166,75 +230,106 @@ export function Quote() {
           </div>
 
           <div className="form-card" id="request">
-            {submission ? (
+            {result ? (
               <div className="confirm" data-testid="quote-confirm" role="status">
                 <p className="eyebrow">AI Free Estimate</p>
                 <h2 id="quote-confirm-title" tabIndex={-1}>
-                  {submission.estimate.headline}
+                  Free Estimate — pending owner approval.
                 </h2>
-                <p className="status-line" data-testid="estimate-status">
-                  Sent to the business owner for official review & approval.
-                </p>
-                <p>
-                  This is a Free Estimate pending owner approval. It is not a booked job until the owner sends the
-                  official quote.
-                </p>
+                <p data-testid="demo-status">Sent to the business owner for official review & approval.</p>
                 <dl className="summary">
                   <div>
-                    <dt>Homeowner</dt>
-                    <dd>{submission.name}</dd>
+                    <dt>Name</dt>
+                    <dd>{result.name}</dd>
                   </div>
                   <div>
                     <dt>Trade</dt>
-                    <dd>{submission.trade}</dd>
-                  </div>
-                  <div>
-                    <dt>Equipment</dt>
-                    <dd>{submission.equipment}</dd>
+                    <dd>{result.trade}</dd>
                   </div>
                   <div>
                     <dt>Address</dt>
-                    <dd>{submission.address}</dd>
+                    <dd>{result.address}</dd>
+                  </div>
+                  <div>
+                    <dt>Equipment</dt>
+                    <dd>{result.equipment}</dd>
+                  </div>
+                  <div>
+                    <dt>Issue</dt>
+                    <dd>{result.issue}</dd>
                   </div>
                 </dl>
-                <p className="estimate-kicker">{submission.estimate.label}</p>
-                <ul className="estimate-lines" data-testid="estimate-lines">
-                  {submission.estimate.lines.map((line) => (
-                    <li key={line.id}>
-                      <span>{line.label}</span>
-                      <span>{formatMoney(line.amount)}</span>
+                {previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt=""
+                    style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 16, marginTop: 4 }}
+                  />
+                ) : null}
+                {result.media.kind === "video" ? (
+                  <p className="form-note">
+                    Video attached: {result.media.name}. A still and the file details go to the owner. The video itself
+                    stays off this browser’s saved storage so the quote can be delivered reliably.
+                  </p>
+                ) : null}
+                <ul className="quote-items" data-testid="quote-estimate">
+                  {result.lines.map((line) => (
+                    <li className="quote-item" key={line.id}>
+                      <span>
+                        {line.label}
+                        <span className="form-note" style={{ display: "block", margin: 0 }}>
+                          {line.detail}
+                        </span>
+                      </span>
+                      <span>{money(line.price)}</span>
                     </li>
                   ))}
                 </ul>
-                <p className="estimate-total">
-                  <span>Free Estimate total</span>
-                  <strong>{formatMoney(submission.estimate.total)}</strong>
-                </p>
-                <div className="confirm-actions">
-                  <a className="text-link" href="/dashboard/">
-                    Open the Owner Dashboard
-                  </a>
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => {
-                      setSubmission(null);
-                      setFile(null);
-                    }}
-                  >
-                    Start another estimate
-                  </button>
+                <div className="estimate">
+                  <p className="form-note" style={{ marginTop: 0 }}>
+                    Itemized total · Free Estimate pending owner approval
+                  </p>
+                  <p className="estimate-price" data-testid="estimate-total">
+                    {money(quoteTotal(result))}
+                  </p>
                 </div>
-                <p className="form-note">Switch over if you are the owner running this test.</p>
+                <p className="form-note">
+                  Switch over to the <a href="/dashboard/">Owner Dashboard</a> if you want to review and approve this
+                  estimate.
+                </p>
+                <button type="button" className="text-link" onClick={reset}>
+                  Start another quote
+                </button>
               </div>
             ) : (
               <form data-testid="quote-form" noValidate onSubmit={onSubmit}>
                 <h2>Get a Free Visual Estimate</h2>
                 <p className="form-note">
-                  The request stays in this browser and is sent to the owner dashboard on this device. Read the{" "}
+                  The estimate stays in this browser and opens on the owner dashboard for approval. Read the{" "}
                   <a href="/privacy-policy.html">Privacy Policy</a>.
                 </p>
+                {errors.form ? (
+                  <p className="field-error" role="alert">
+                    {errors.form}
+                  </p>
+                ) : null}
                 <div className="form-grid">
+                  <Field id={`${formId}-trade`} label="Trade" error={errors.trade}>
+                    <select
+                      id={`${formId}-trade`}
+                      name="trade"
+                      data-testid="quote-trade"
+                      value={values.trade}
+                      onChange={(event) => setField("trade", event.target.value)}
+                    >
+                      <option value="">Select a trade</option>
+                      {TRADES.map((trade) => (
+                        <option key={trade} value={trade}>
+                          {trade}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
                   <Field id={`${formId}-name`} label="Your name" error={errors.name}>
                     <input
                       id={`${formId}-name`}
@@ -257,12 +352,13 @@ export function Quote() {
                       onChange={(event) => setField("phone", event.target.value)}
                     />
                   </Field>
-                  <Field id={`${formId}-email`} label="Email" error={errors.email} wide>
+                  <Field id={`${formId}-email`} label="Email" error={errors.email}>
                     <input
                       id={`${formId}-email`}
                       name="email"
                       type="email"
                       autoComplete="email"
+                      inputMode="email"
                       value={values.email}
                       maxLength={120}
                       onChange={(event) => setField("email", event.target.value)}
@@ -278,23 +374,17 @@ export function Quote() {
                       onChange={(event) => setField("address", event.target.value)}
                     />
                   </Field>
-                  <Field id={`${formId}-trade`} label="Trade" error={errors.trade} wide>
-                    <select
-                      id={`${formId}-trade`}
-                      name="trade"
-                      value={values.trade}
-                      data-testid="quote-trade"
-                      onChange={(event) => setField("trade", event.target.value)}
-                    >
-                      <option value="">Select a trade</option>
-                      {HOMEOWNER_TRADES.map((trade) => (
-                        <option key={trade} value={trade}>
-                          {trade}
-                        </option>
-                      ))}
-                    </select>
+                  <Field id={`${formId}-equipment`} label="Equipment (optional)" error={errors.equipment} wide>
+                    <input
+                      id={`${formId}-equipment`}
+                      name="equipment"
+                      value={values.equipment}
+                      maxLength={80}
+                      placeholder="Furnace"
+                      onChange={(event) => setField("equipment", event.target.value)}
+                    />
                   </Field>
-                  <Field id={`${formId}-issue`} label="Equipment / issue" error={errors.issue} wide>
+                  <Field id={`${formId}-issue`} label="Issue" error={errors.issue} wide>
                     <textarea
                       id={`${formId}-issue`}
                       name="issue"
@@ -305,25 +395,36 @@ export function Quote() {
                       onChange={(event) => setField("issue", event.target.value)}
                     />
                   </Field>
-                  <label className="upload">
-                    <span>Photo or short video (optional)</span>
+                  <Field id={`${formId}-media`} label="Photo or short video (optional)" wide>
                     <input
+                      ref={fileRef}
+                      id={`${formId}-media`}
                       name="media"
                       type="file"
                       accept="image/*,video/*"
-                      capture="environment"
-                      onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        void onFile(file);
+                      }}
                     />
-                    <small>{file ? file.name : "Upload or capture a still or a short clip of the equipment."}</small>
-                  </label>
+                  </Field>
                 </div>
-                {formError ? (
-                  <p className="field-error" role="alert">
-                    {formError}
+                {media.kind !== "none" ? (
+                  <p className="form-note">
+                    Attached: {media.name}
+                    {preparingMedia ? " — preparing…" : ""}
                   </p>
                 ) : null}
-                <button className="btn btn-dark" type="submit" disabled={busy}>
-                  {busy ? "Preparing the estimate…" : "Get my free estimate"} <span aria-hidden="true">→</span>
+                {mediaNote ? <p className="field-error">{mediaNote}</p> : null}
+                {previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt=""
+                    style={{ width: "100%", maxHeight: 180, objectFit: "cover", borderRadius: 16, marginBottom: 12 }}
+                  />
+                ) : null}
+                <button className="btn btn-dark" type="submit" disabled={preparingMedia}>
+                  Get my free estimate <span aria-hidden="true">→</span>
                 </button>
               </form>
             )}

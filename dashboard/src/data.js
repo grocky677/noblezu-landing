@@ -610,17 +610,7 @@ export const BOOKINGS = [
 ]
 
 const clientMap = Object.fromEntries(CLIENTS.map((client) => [client.id, client]))
-const liveClientMap = new Map()
-
-/** Homeowner intakes from /quote register here so cards can resolve a name. */
-export function registerLiveClients(clients) {
-  liveClientMap.clear()
-  for (const client of clients) liveClientMap.set(client.id, client)
-}
-
-export function clientById(id) {
-  return clientMap[id] || liveClientMap.get(id)
-}
+export const clientById = (id) => clientMap[id]
 
 function intakeText(client) {
   const slug = client.name.toLowerCase().replace(/[^a-z]+/g, '-').replace(/(^-|-$)/g, '')
