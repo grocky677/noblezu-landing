@@ -188,11 +188,43 @@ function agentSpeaking(step: Step | undefined) {
   return step.kind === "line" && step.who === "agent";
 }
 
-function FaceTimeIcon() {
+function IconPrevious() {
   return (
-    <svg className="ft-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-      <rect x="1.15" y="3.35" width="9.1" height="9.3" rx="2" fill="none" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M11.1 6.35 14.7 4.35v7.3l-3.6-2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M14.5 5.5 8 12l6.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function IconNext() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M9.5 5.5 16 12l-6.5 6.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function IconPlay() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M8.5 6.2v11.6L18 12 8.5 6.2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function IconPause() {
+  return (
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+      <path d="M8 6.5v11M16 6.5v11" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function IconReplay() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+      <path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M19.4 4.6v4.4h-4.4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -228,7 +260,6 @@ export function MockCall({ onSeen }: Props) {
   onSeenRef.current = onSeen;
 
   const [phase, setPhase] = useState<Phase>("idle");
-  const [voiceOn, setVoiceOn] = useState(false);
   const [stepIndex, setStepIndex] = useState(-1);
   const [speaking, setSpeaking] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -374,7 +405,6 @@ export function MockCall({ onSeen }: Props) {
     approvedRef.current = false;
     setForced(false);
     setPulsing(false);
-    setVoiceOn(voice);
     setPhase("playing");
     setSpeaking(false);
     speechDoneRef.current = true;
@@ -485,24 +515,7 @@ export function MockCall({ onSeen }: Props) {
       }
       return;
     }
-    start(0, true, true);
-  };
-
-  const onVoice = () => {
-    if (voiceRef.current) {
-      voiceRef.current = false;
-      setVoiceOn(false);
-      setSpeaking(false);
-      speechDoneRef.current = true;
-      haltClip();
-      return;
-    }
-    if (phase === "paused") {
-      voiceRef.current = true;
-      setVoiceOn(true);
-      return;
-    }
-    start(0, true, true);
+    start(0, voiceRef.current, true);
   };
 
   const onReplay = () => {
@@ -514,7 +527,6 @@ export function MockCall({ onSeen }: Props) {
       voiceRef.current = false;
       pausedRef.current = false;
       approvedRef.current = true;
-      setVoiceOn(false);
       setSpeaking(false);
       setForced(true);
       setPulsing(false);
@@ -644,7 +656,7 @@ export function MockCall({ onSeen }: Props) {
   const showApproved = forced || stepIndex >= APPROVED;
   const showMessenger = stepIndex >= MESSENGER;
   const showDelivered = stepIndex >= DELIVERED;
-  const playLabel = phase === "playing" ? "Pause" : "Play Sample Call";
+  const playing = phase === "playing";
   const cursor = lineCursor(stepIndex);
   const canBack = cursor > 0;
   const canForward = cursor <= LAST_LINE;
@@ -661,27 +673,24 @@ export function MockCall({ onSeen }: Props) {
         <div className="phone" ref={phoneRef} data-testid="phone" data-call-card={card}>
           <img className="phone-feed" src="/assets/frozen-ac-condenser.jpg" alt="" />
           <div className="phone-scrim" aria-hidden="true" />
-          <div className="reticle" aria-hidden="true" />
-          <div className="call-head">
-            <p className="ft-badge" data-testid="facetime-badge">
-              <span className="live-dot" aria-hidden="true" />
-              <span className="ft-live">Live visual intake</span>
-              <span className="ft-sep" aria-hidden="true" />
-              <FaceTimeIcon />
-              <span className="ft-name">FaceTime</span>
+          <div className="ft-top">
+            <p className="ft-caller" data-testid="facetime-badge">
+              Jet AI Agent
             </p>
             <p className="call-timer" data-testid="call-timer">
               {formatClock(seconds)}
             </p>
           </div>
-          <div className="call-identity">
-            <div className={speaking ? "avatar is-speaking" : "avatar"} data-testid="call-avatar" data-speaking={speaking}>
-              <span className="avatar-ring" />
-              <span className="avatar-ring" />
-              <span className="avatar-ring" />
-              <span className="avatar-core">J</span>
-            </div>
-            <p className="call-name">Jet AI</p>
+          <div
+            className={speaking ? "ft-pip is-speaking" : "ft-pip"}
+            data-testid="call-avatar"
+            data-speaking={speaking}
+            aria-hidden="true"
+          >
+            <span className="avatar-ring" />
+            <span className="avatar-ring" />
+            <span className="avatar-ring" />
+            <span className="avatar-core">J</span>
           </div>
           <div className="call-transcript sr-only" aria-live="polite" data-testid="call-transcript">
             {lines.length === 0 ? (
@@ -784,48 +793,39 @@ export function MockCall({ onSeen }: Props) {
             ) : null}
           </div>
           <div className="call-controls">
-            <div className="call-controls-main">
-              <button type="button" data-testid="call-play" onClick={onPlay}>
-                {playLabel}
-              </button>
-              <button
-                type="button"
-                data-testid="call-voice"
-                aria-pressed={voiceOn}
-                aria-label={voiceOn ? "Mute" : "Listen with voice"}
-                onClick={onVoice}
-              >
-                {voiceOn ? "Mute" : "Voice on"}
-              </button>
-              <button type="button" data-testid="call-replay" onClick={onReplay}>
-                Replay
-              </button>
-              <button type="button" className="sr-only" data-testid="replay-process" tabIndex={-1} onClick={onReplay}>
-                Replay full process
-              </button>
-            </div>
-            <div className="call-steps">
-              <button
-                type="button"
-                className="call-step"
-                data-testid="call-prev"
-                aria-label="Previous line"
-                disabled={!canBack}
-                onClick={onBack}
-              >
-                <span aria-hidden="true">←</span>
-              </button>
-              <button
-                type="button"
-                className="call-step"
-                data-testid="call-next"
-                aria-label="Next line"
-                disabled={!canForward}
-                onClick={onForward}
-              >
-                <span aria-hidden="true">→</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="ft-btn"
+              data-testid="call-prev"
+              aria-label="Previous step"
+              disabled={!canBack}
+              onClick={onBack}
+            >
+              <IconPrevious />
+            </button>
+            <button
+              type="button"
+              className="ft-btn ft-btn-play"
+              data-testid="call-play"
+              aria-label={playing ? "Pause" : "Play"}
+              aria-pressed={playing}
+              onClick={onPlay}
+            >
+              {playing ? <IconPause /> : <IconPlay />}
+            </button>
+            <button
+              type="button"
+              className="ft-btn"
+              data-testid="call-next"
+              aria-label="Next step"
+              disabled={!canForward}
+              onClick={onForward}
+            >
+              <IconNext />
+            </button>
+            <button type="button" className="ft-btn" data-testid="call-replay" aria-label="Replay" onClick={onReplay}>
+              <IconReplay />
+            </button>
           </div>
         </div>
       </div>
