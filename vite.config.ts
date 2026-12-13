@@ -14,7 +14,7 @@ function spaRouteFallback(): Plugin {
     closeBundle() {
       const index = path.join(outDir, "index.html");
       if (!fs.existsSync(index)) return;
-      for (const route of ["pricing", "demo", "work-with-us", "login"]) {
+      for (const route of ["pricing", "demo", "quote", "work-with-us", "login"]) {
         const dir = path.join(outDir, route);
         fs.mkdirSync(dir, { recursive: true });
         fs.copyFileSync(index, path.join(dir, "index.html"));
@@ -25,7 +25,7 @@ function spaRouteFallback(): Plugin {
 
 const securityHeaders = {
   "Content-Security-Policy":
-    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https://randomuser.me; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self'; worker-src 'self' blob:; form-action mailto:; upgrade-insecure-requests",
+    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https://randomuser.me https://visual-intake-demo.onrender.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://visual-intake-demo.onrender.com; media-src 'self' blob: data: https://visual-intake-demo.onrender.com; worker-src 'self' blob:; form-action mailto:; upgrade-insecure-requests",
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Frame-Options": "DENY",

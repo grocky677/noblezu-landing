@@ -1,10 +1,12 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { clearOwnerSession } from '../auth'
 import {
   TRADES,
   approveSubmission,
   clearSubmissions,
+  fetchRemoteEstimates,
   getSubmissionsSnapshot,
+  holdSubmission,
   loadProfile,
   money,
   quoteTotal,
@@ -85,8 +87,32 @@ function shopName(profile, submission) {
   return submission?.businessName || profile.businessName || 'Your shop'
 }
 
+function statusLabel(status) {
+  if (status === 'approved') return 'Approved'
+  if (status === 'hold') return 'Needs info'
+  return 'Pending approval'
+}
+
+function statusClass(status) {
+  if (status === 'approved') return 'is-approved'
+  if (status === 'hold') return 'is-hold'
+  return 'is-pending'
+}
+
+function mergeIntake(local, remote) {
+  const byId = new Map()
+  for (const item of remote) byId.set(item.id, item)
+  for (const item of local) byId.set(item.id, item)
+  return [...byId.values()].sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0))
+}
+
 export default function OwnerApp() {
-  const submissions = useSyncExternalStore(subscribeSubmissions, getSubmissionsSnapshot, getSubmissionsSnapshot)
+  const localSubmissions = useSyncExternalStore(subscribeSubmissions, getSubmissionsSnapshot, getSubmissionsSnapshot)
+  const [remoteSubmissions, setRemoteSubmissions] = useState([])
+  const submissions = useMemo(
+    () => mergeIntake(localSubmissions, remoteSubmissions),
+    [localSubmissions, remoteSubmissions],
+  )
   const [view, setView] = useState(viewFromHash)
   const [openId, setOpenId] = useState(null)
   const [banner, setBanner] = useState('')
@@ -101,6 +127,35 @@ export default function OwnerApp() {
     const onHash = () => setView(viewFromHash())
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  useEffect(() => {
+    let stopped = false
+    let timer = 0
+    const pull = () => {
+      if (stopped || document.visibilityState === 'hidden') return
+      fetchRemoteEstimates().then((next) => {
+        if (!stopped && next) setRemoteSubmissions(next)
+      })
+    }
+    const tick = () => {
+      pull()
+      timer = window.setTimeout(tick, 5000)
+    }
+    pull()
+    timer = window.setTimeout(tick, 5000)
+    const onFocus = () => pull()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') pull()
+    }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      stopped = true
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [])
 
   const pending = submissions.filter((item) => item.status === 'pending')
@@ -143,7 +198,7 @@ export default function OwnerApp() {
           ))}
         </nav>
         <div className="od-side-foot">
-          <a className="od-quote-link" href="/demo">
+          <a className="od-quote-link" href="/quote" target="_blank" rel="noreferrer" data-testid="homeowner-quote-link">
             Homeowner quote link
           </a>
           <button
@@ -184,6 +239,7 @@ export default function OwnerApp() {
             onChange={updateProfile}
             onClear={() => {
               clearSubmissions()
+              setRemoteSubmissions([])
               setOpenId(null)
               setBanner('Test leads cleared.')
             }}
@@ -198,6 +254,11 @@ export default function OwnerApp() {
           onApproved={(saved) => {
             setOpenId(null)
             setBanner(`Quote approved and sent to ${saved.name}.`)
+            go('overview')
+          }}
+          onHeld={(saved) => {
+            setOpenId(null)
+            setBanner(`Quote held for ${saved.name}.`)
             go('overview')
           }}
         />
@@ -330,8 +391,8 @@ function Reviews({ submissions, onReview }) {
               <div>
                 <div className="od-row-top">
                   <strong>{item.name}</strong>
-                  <span className={`od-status ${item.status === 'approved' ? 'is-approved' : 'is-pending'}`}>
-                    {item.status === 'approved' ? 'Approved' : 'Pending approval'}
+                  <span className={`od-status ${statusClass(item.status)}`}>
+                    {statusLabel(item.status)}
                   </span>
                 </div>
                 <p>{item.issue}</p>
@@ -341,12 +402,12 @@ function Reviews({ submissions, onReview }) {
               </div>
               <div className="od-row-side">
                 <b>{money(quoteTotal(item))}</b>
-                {item.status === 'pending' ? (
-                  <button type="button" className="od-review" onClick={() => onReview(item.id)}>
+                {item.status === 'approved' ? (
+                  <span className="od-meta">Sent {whenLabel(item.approvedAt)}</span>
+                ) : (
+                  <button type="button" className="od-review" data-testid="review-watch" onClick={() => onReview(item.id)}>
                     Review & Watch →
                   </button>
-                ) : (
-                  <span className="od-meta">Sent {whenLabel(item.approvedAt)}</span>
                 )}
               </div>
             </article>
@@ -551,7 +612,7 @@ function Settings({ profile, onChange, onClear }) {
   )
 }
 
-function Drawer({ submission, onClose, onApproved }) {
+function Drawer({ submission, onClose, onApproved, onHeld }) {
   const [tab, setTab] = useState('overview')
   const [lines, setLines] = useState(() => submission.lines.map((line) => ({ ...line })))
   const [note, setNote] = useState(submission.note)
@@ -613,8 +674,8 @@ function Drawer({ submission, onClose, onApproved }) {
               <dd>{submission.issue}</dd>
               <dt>Status</dt>
               <dd>
-                <span className={`od-status ${submission.status === 'approved' ? 'is-approved' : 'is-pending'}`}>
-                  {submission.status === 'approved' ? 'Approved' : 'Pending approval'}
+                <span className={`od-status ${statusClass(submission.status)}`}>
+                  {statusLabel(submission.status)}
                 </span>
               </dd>
             </dl>
@@ -667,8 +728,12 @@ function Drawer({ submission, onClose, onApproved }) {
               onLines={setLines}
               onNote={setNote}
               onApprove={() => {
-                const saved = approveSubmission(submission.id, lines, note)
+                const saved = approveSubmission(submission.id, lines, note, submission)
                 if (saved) onApproved(saved)
+              }}
+              onHold={() => {
+                const saved = holdSubmission(submission.id, lines, note, submission)
+                if (saved) onHeld(saved)
               }}
             />
           ) : null}
@@ -696,7 +761,7 @@ function InspectionFrame({ submission, frame }) {
   )
 }
 
-function Estimate({ submission, lines, note, onLines, onNote, onApprove }) {
+function Estimate({ submission, lines, note, onLines, onNote, onApprove, onHold }) {
   const total = lines.reduce((sum, line) => sum + (Number(line.price) || 0), 0)
   const approved = submission.status === 'approved'
   return (
@@ -737,9 +802,14 @@ function Estimate({ submission, lines, note, onLines, onNote, onApprove }) {
       {approved ? (
         <p className="od-sent">Approved and sent {whenLabel(submission.approvedAt)}.</p>
       ) : (
-        <button type="button" className="od-approve" data-testid="approve-send" onClick={onApprove}>
-          Approve & Send Quote
-        </button>
+        <div className="od-actions">
+          <button type="button" className="od-approve" data-testid="approve-send" onClick={onApprove}>
+            Approve & Send Quote
+          </button>
+          <button type="button" className="od-hold" data-testid="hold-needs-info" onClick={onHold}>
+            Hold / Needs Info
+          </button>
+        </div>
       )}
     </div>
   )

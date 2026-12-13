@@ -7,13 +7,14 @@ import {
   type ReactNode,
 } from "react";
 
-export type RouteId = "home" | "pricing" | "demo" | "login" | "missing";
+export type RouteId = "home" | "pricing" | "demo" | "quote" | "login" | "missing";
 
 export function routeFromPath(pathname: string): RouteId {
   const path = pathname.replace(/\/+$/, "") || "/";
   if (path === "/") return "home";
   if (path === "/pricing") return "pricing";
   if (path === "/demo" || path === "/work-with-us") return "demo";
+  if (path === "/quote") return "quote";
   if (path === "/login") return "login";
   return "missing";
 }

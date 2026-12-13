@@ -11,6 +11,7 @@
 export const SUBMISSIONS_KEY = "jet_live_submissions_v1";
 export const PROFILE_KEY = "jet_owner_profile";
 export const CHANNEL_NAME = "jet-live-intake";
+export const VISUAL_INTAKE_API = "https://visual-intake-demo.onrender.com/api/dashboard/estimates";
 
 export const TRADES = ["HVAC", "Plumbing", "Roofing", "Auto Detailing", "Home Services"] as const;
 
@@ -40,7 +41,7 @@ export type MediaAttachment =
 export type Submission = {
   id: string;
   createdAt: string;
-  status: "pending" | "approved";
+  status: "pending" | "approved" | "hold";
   trade: string;
   name: string;
   phone: string;
@@ -105,11 +106,11 @@ function readLines(value: unknown): EstimateLine[] {
 function readMedia(value: unknown): MediaAttachment {
   if (!value || typeof value !== "object") return { kind: "none" };
   const media = value as Partial<Extract<MediaAttachment, { kind: "photo" | "video" }>> & { kind?: string };
-  if (media.kind === "photo" && typeof media.dataUrl === "string" && media.dataUrl.startsWith("data:image/")) {
+  if (media.kind === "photo" && typeof media.dataUrl === "string" && isMediaRef(media.dataUrl)) {
     return { kind: "photo", name: asString(media.name) || "photo", dataUrl: media.dataUrl };
   }
   if (media.kind === "video") {
-    const thumbnail = typeof media.thumbnailDataUrl === "string" && media.thumbnailDataUrl.startsWith("data:image/")
+    const thumbnail = typeof media.thumbnailDataUrl === "string" && isMediaRef(media.thumbnailDataUrl)
       ? media.thumbnailDataUrl
       : undefined;
     return {
@@ -127,7 +128,7 @@ function readSubmission(value: unknown): Submission | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Partial<Submission>;
   if (typeof item.id !== "string" || !item.id) return null;
-  if (item.status !== "pending" && item.status !== "approved") return null;
+  if (item.status !== "pending" && item.status !== "approved" && item.status !== "hold") return null;
   if (typeof item.name !== "string" || typeof item.issue !== "string") return null;
   const scope = Array.isArray(item.scope) ? item.scope.filter((step) => typeof step === "string") : [];
   return {
@@ -226,18 +227,23 @@ function persist(list: Submission[]) {
 
 snapshot = loadFromStorage();
 
+function reloadSnapshot() {
+  snapshot = loadFromStorage();
+  notify();
+}
+
 if (typeof window !== "undefined") {
+  // Defer the read. Touching localStorage inside the other document's
+  // storage event deadlocks the quote page and the dashboard.
   window.addEventListener("storage", (event) => {
     if (event.key !== null && event.key !== SUBMISSIONS_KEY) return;
-    snapshot = loadFromStorage();
-    notify();
+    window.setTimeout(reloadSnapshot, 0);
   });
   if (typeof BroadcastChannel !== "undefined") {
     try {
       const channel = new BroadcastChannel(CHANNEL_NAME);
       channel.onmessage = () => {
-        snapshot = loadFromStorage();
-        notify();
+        window.setTimeout(reloadSnapshot, 0);
       };
     } catch {
       /* ignore */
@@ -268,6 +274,221 @@ export function money(value: number) {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(amount);
+}
+
+export type DashboardLine = {
+  id: string;
+  label: string;
+  description: string;
+  price: number;
+};
+
+export type DashboardEstimate = {
+  id: string;
+  createdAt: string;
+  source: string;
+  status: "pending_approval" | "approved" | "hold";
+  trade: string;
+  customerName: string;
+  phone: string;
+  email: string;
+  address: string;
+  equipment: string;
+  issueTitle: string;
+  issueSummary: string;
+  urgency: string;
+  transcript: string;
+  media: Array<{ type: string; url: string; label: string; timestamp: string }>;
+  scopeOfWork: string[];
+  lineItems: DashboardLine[];
+  total: number;
+  ownerNote: string;
+  approvedAt: string | null;
+};
+
+function apiStatus(status: Submission["status"]): DashboardEstimate["status"] {
+  if (status === "approved") return "approved";
+  if (status === "hold") return "hold";
+  return "pending_approval";
+}
+
+function localStatus(status: string): Submission["status"] | null {
+  if (status === "approved") return "approved";
+  if (status === "hold") return "hold";
+  if (status === "pending" || status === "pending_approval") return "pending";
+  return null;
+}
+
+function isMediaRef(value: string) {
+  return value.startsWith("data:image/") || /^https?:\/\//i.test(value);
+}
+
+export function toDashboardEstimate(submission: Submission): DashboardEstimate {
+  const media: DashboardEstimate["media"] = [];
+  if (submission.media.kind === "photo") {
+    media.push({
+      type: "photo",
+      url: submission.media.dataUrl,
+      label: submission.media.name,
+      timestamp: submission.createdAt,
+    });
+  } else if (submission.media.kind === "video") {
+    media.push({
+      type: "video",
+      url: submission.media.thumbnailDataUrl ?? "",
+      label: submission.media.name,
+      timestamp: submission.createdAt,
+    });
+  }
+  const title = submission.issue.split("\n")[0].slice(0, 140);
+  return {
+    id: submission.id,
+    createdAt: submission.createdAt,
+    source: "quote",
+    status: apiStatus(submission.status),
+    trade: submission.trade,
+    customerName: submission.name,
+    phone: submission.phone,
+    email: submission.email,
+    address: submission.address,
+    equipment: submission.equipment,
+    issueTitle: title,
+    issueSummary: submission.issue,
+    urgency: "normal",
+    transcript: "",
+    media,
+    scopeOfWork: [...submission.scope],
+    lineItems: submission.lines.map((line) => ({
+      id: line.id,
+      label: line.label,
+      description: line.detail,
+      price: line.price,
+    })),
+    total: quoteTotal(submission),
+    ownerNote: submission.note,
+    approvedAt: submission.approvedAt ?? null,
+  };
+}
+
+export function fromDashboardEstimate(value: unknown): Submission | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Partial<DashboardEstimate>;
+  if (typeof item.id !== "string" || !item.id) return null;
+  const status = localStatus(asString(item.status));
+  if (!status) return null;
+  const name = asString(item.customerName).trim();
+  const title = asString(item.issueTitle).trim();
+  const summary = asString(item.issueSummary).trim();
+  const issue = summary && title && summary !== title ? `${title} — ${summary}` : summary || title;
+  if (!name || !issue) return null;
+  const lines: EstimateLine[] = [];
+  if (Array.isArray(item.lineItems)) {
+    for (const line of item.lineItems) {
+      if (!line || typeof line !== "object") continue;
+      const label = asString(line.label).trim();
+      if (!label) continue;
+      const price = Number(line.price);
+      lines.push({
+        id: asString(line.id) || makeId(),
+        label,
+        detail: asString(line.description),
+        price: Number.isFinite(price) ? Math.max(0, Math.round(price)) : 0,
+      });
+    }
+  }
+  if (lines.length === 0 && Number.isFinite(Number(item.total))) {
+    lines.push({
+      id: "total",
+      label: "Free estimate",
+      detail: "",
+      price: Math.max(0, Math.round(Number(item.total))),
+    });
+  }
+  const remoteMedia = Array.isArray(item.media) ? item.media : [];
+  const first = remoteMedia.find((entry) => entry && typeof entry.url === "string" && entry.url);
+  let media: MediaAttachment = { kind: "none" };
+  if (first && typeof first.url === "string") {
+    const type = asString(first.type).toLowerCase();
+    if (type.includes("video")) {
+      media = {
+        kind: "video",
+        name: asString(first.label) || "video",
+        mime: "video/mp4",
+        size: 0,
+        ...(isMediaRef(first.url) ? { thumbnailDataUrl: first.url } : {}),
+      };
+    } else if (isMediaRef(first.url)) {
+      media = { kind: "photo", name: asString(first.label) || "photo", dataUrl: first.url };
+    }
+  }
+  const scope = Array.isArray(item.scopeOfWork) ? item.scopeOfWork.filter((step) => typeof step === "string") : [];
+  const approvedAt = asString(item.approvedAt);
+  return {
+    id: item.id,
+    createdAt: asString(item.createdAt) || new Date().toISOString(),
+    status,
+    trade: asString(item.trade) || "Home Services",
+    name,
+    phone: asString(item.phone),
+    email: asString(item.email),
+    address: asString(item.address),
+    equipment: asString(item.equipment),
+    issue,
+    scope,
+    lines,
+    note: asString(item.ownerNote),
+    laborRate: DEFAULT_PROFILE.laborRate,
+    media,
+    ...(approvedAt ? { approvedAt } : {}),
+  };
+}
+
+function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown) {
+  if (typeof fetch !== "function") return;
+  const init: RequestInit = { method };
+  if (body !== undefined) {
+    init.headers = { "Content-Type": "application/json" };
+    init.body = JSON.stringify(body);
+  }
+  void fetch(url, init).catch(() => {
+    /* Render cold start or offline — the local copy still stands */
+  });
+}
+
+export function publishEstimate(submission: Submission) {
+  sendEstimate(VISUAL_INTAKE_API, "POST", toDashboardEstimate(submission));
+}
+
+export function patchEstimate(submission: Submission) {
+  const estimate = toDashboardEstimate(submission);
+  sendEstimate(`${VISUAL_INTAKE_API}/${encodeURIComponent(submission.id)}`, "PATCH", {
+    status: estimate.status,
+    lineItems: estimate.lineItems,
+    total: estimate.total,
+    ownerNote: estimate.ownerNote,
+    approvedAt: estimate.approvedAt,
+  });
+}
+
+export function deleteRemoteEstimates() {
+  sendEstimate(VISUAL_INTAKE_API, "DELETE");
+}
+
+/** Null means the request failed. An empty array is a real empty desk. */
+export async function fetchRemoteEstimates(): Promise<Submission[] | null> {
+  if (typeof fetch !== "function") return null;
+  try {
+    const response = await fetch(VISUAL_INTAKE_API, { cache: "no-store" });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { estimates?: unknown };
+    if (!data || !Array.isArray(data.estimates)) return null;
+    return data.estimates.flatMap((item) => {
+      const submission = fromDashboardEstimate(item);
+      return submission ? [submission] : [];
+    });
+  } catch {
+    return null;
+  }
 }
 
 function sanitizeProfile(value: Partial<OwnerProfile> | null | undefined): OwnerProfile {
@@ -319,6 +540,7 @@ export function clearSubmissions() {
   snapshot = [];
   notify();
   broadcast();
+  deleteRemoteEstimates();
 }
 
 function hoursLabel(hours: number) {
@@ -583,7 +805,9 @@ export function createSubmission(input: {
 
 export function appendSubmission(submission: Submission) {
   const next = [submission, ...getSubmissionsSnapshot().filter((item) => item.id !== submission.id)];
-  return persist(next);
+  const saved = persist(next);
+  publishEstimate(submission);
+  return saved;
 }
 
 function visitOnToday(from = new Date()) {
@@ -593,15 +817,31 @@ function visitOnToday(from = new Date()) {
   return date.toISOString();
 }
 
-export function approveSubmission(id: string, lines: EstimateLine[], note: string) {
+function applyDecision(
+  id: string,
+  status: "approved" | "hold",
+  lines: EstimateLine[],
+  note: string,
+  fallback?: Submission,
+) {
   const profile = loadProfile();
   let updated: Submission | null = null;
-  const next = getSubmissionsSnapshot().map((item) => {
+  const current = getSubmissionsSnapshot();
+  const source = current.some((item) => item.id === id) || !fallback ? current : [fallback, ...current];
+  const next = source.map((item) => {
     if (item.id !== id) return item;
+    const cleanLines = readLines(lines);
+    const cleanNote = note.slice(0, 800);
+    if (status === "hold") {
+      const next: Submission = { ...item, lines: cleanLines, note: cleanNote, status: "hold" };
+      delete next.approvedAt;
+      updated = next;
+      return updated;
+    }
     updated = {
       ...item,
-      lines: readLines(lines),
-      note: note.slice(0, 800),
+      lines: cleanLines,
+      note: cleanNote,
       status: "approved",
       approvedAt: new Date().toISOString(),
       scheduledFor: item.scheduledFor || visitOnToday(),
@@ -611,7 +851,16 @@ export function approveSubmission(id: string, lines: EstimateLine[], note: strin
   });
   if (!updated) return null;
   persist(next);
+  patchEstimate(updated);
   return updated;
+}
+
+export function approveSubmission(id: string, lines: EstimateLine[], note: string, fallback?: Submission) {
+  return applyDecision(id, "approved", lines, note, fallback);
+}
+
+export function holdSubmission(id: string, lines: EstimateLine[], note: string, fallback?: Submission) {
+  return applyDecision(id, "hold", lines, note, fallback);
 }
 
 function drawJpeg(source: CanvasImageSource, width: number, height: number, maxEdge: number, quality: number) {

@@ -287,6 +287,10 @@
   background: color-mix(in srgb, var(--brand) 18%, var(--card));
 }
 
+.od-status.is-hold {
+  background: color-mix(in srgb, #e2b340 22%, var(--card));
+}
+
 .od-lead-top,
 .od-row-top {
   display: flex;
@@ -664,6 +668,27 @@
 .od-approve {
   min-height: 44px;
   padding: 0 16px;
+}
+
+.od-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.od-hold {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 620;
+}
+
+.od-hold:hover {
+  border-color: var(--ink-2);
 }
 
 .od-sent {
