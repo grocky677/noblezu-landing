@@ -6,7 +6,6 @@ import { Toasts } from './components/ui'
 import CrmApp from './app/CrmApp'
 import { Boot } from './app/Shell'
 import { clearOwnerSession } from './auth'
-import { TEAM } from './app/data'
 
 import { AppContext } from './lib/store'
 import { liquidSwitch } from './lib/themeTransition'
@@ -72,16 +71,6 @@ export default function App() {
     const t = window.setTimeout(() => setBooting(false), 3700)
     return () => window.clearTimeout(t)
   }, [bootKey])
-
-  // warm the cache with the team portraits so nothing pops in later
-  useEffect(() => {
-    const t = window.setTimeout(() => {
-      Object.values(TEAM).forEach((p) => {
-        if (p.photo) new Image().src = p.photo
-      })
-    }, 1500)
-    return () => window.clearTimeout(t)
-  }, [])
 
   /* ---------- toasts ---------- */
   const [toasts, setToasts] = useState([])

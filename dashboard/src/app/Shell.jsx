@@ -6,11 +6,10 @@ import { useDockMagnify } from '../lib/dock'
 import { SPRING, prefersReduced, unitScale } from '../lib/motion'
 import { usd } from '../lib/format'
 import { useCrm } from './store'
-import { Face, BrandLogo } from './Marks'
-import { stageOf } from './crm'
+import { BrandLogo } from './Marks'
 import { preloadPage } from './navigation'
-import * as data from './data'
 import { BRAND } from '../config'
+import { OWNER, STATUS_LABEL, quoteMoney } from './ownerData'
 
 /* ------------------------------------------------------------------
    The app frame, brought over from v22: the icon dock on the left,
@@ -20,6 +19,14 @@ import { BRAND } from '../config'
 /* ---------------- the dock ---------------- */
 
 /** Sun and moon are the same drawing: a mask slides over the disc as the rays pull in. */
+function OwnerMark({ size = 44 }) {
+  return (
+    <span className="owner-avatar" style={{ width: size, height: size, fontSize: size * 0.4 }} aria-hidden="true">
+      J
+    </span>
+  )
+}
+
 function SunMoon() {
   return (
     <svg className="sunmoon" width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -141,7 +148,7 @@ export function Rail({ views }) {
         >
           <SunMoon />
         </button>
-        <button type="button" className="rail-btn rail-out" style={{ '--i': items.length + 2 }} data-tip="Log out" aria-label="Log out" onClick={() => openModal('logout')}>
+        <button type="button" className="rail-btn rail-out" style={{ '--i': items.length + 2 }} data-tip="Sign Out" aria-label="Sign Out" onClick={() => openModal('logout')}>
           <Icon name="logout" size={21} />
         </button>
       </div>
@@ -150,13 +157,8 @@ export function Rail({ views }) {
 }
 
 /* ---------------- the top bar ---------------- */
-const greeting = () => {
-  const h = new Date().getHours()
-  return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
-}
-
 export function TopBar({ views }) {
-  const { replayIntro, openModal, reduceMotion, setReduceMotion } = useApp()
+  const { openModal, reduceMotion, setReduceMotion } = useApp()
   const { view, go, notifications, setNotifications, openPalette } = useCrm()
   const [open, setOpen] = useState(null)
   const close = useCallback(() => setOpen(null), [])
@@ -172,21 +174,13 @@ export function TopBar({ views }) {
           {today}
         </small>
         <strong className="rv" style={{ '--i': 1 }}>
-          {view === 'dashboard' ? (
-            <>
-              {greeting()}, {data.TEAM.me.name.split(' ')[0]} <span className="wave">👋</span>
-            </>
-          ) : (
-            <>
-              <Icon name={page?.icon ?? 'dots'} size={20} stroke={page?.stroke ?? 1.6} /> {page?.label}
-            </>
-          )}
+          <Icon name={page?.icon ?? 'home'} size={20} stroke={page?.stroke ?? 1.6} /> {page?.label}
         </strong>
       </div>
 
-      <button type="button" className="fx-cmdk-pill" onClick={openPalette} aria-label="Search everything (⌘K)">
+      <button type="button" className="fx-cmdk-pill" onClick={openPalette} aria-label="Search calls, quotes, and pages (⌘K)">
         <Icon name="search" size={19} />
-        <span>Search deals, leads, pages…</span>
+        <span>Search calls, quotes, pages…</span>
         <kbd>⌘K</kbd>
       </button>
 
@@ -226,19 +220,24 @@ export function TopBar({ views }) {
           </Popover>
         </div>
 
+        <button type="button" className={`fx-round ${view === 'settings' ? 'on' : ''}`} style={{ '--i': 1 }} onClick={() => go('settings')} aria-label="Settings">
+          <Icon name="gear" size={21} className="fx-gear" />
+        </button>
+
         <div className="anchor">
-          <button type="button" className={`fx-round ${open === 'gear' ? 'on' : ''}`} style={{ '--i': 1 }} onClick={() => toggle('gear')} aria-label="Quick settings">
-            <Icon name="gear" size={21} className="fx-gear" />
+          <button type="button" className={`fx-me ${open === 'me' ? 'on' : ''}`} onClick={() => toggle('me')} aria-label="Account menu">
+            <OwnerMark size={44} />
           </button>
-          <Popover open={open === 'gear'} onClose={close} className="fx-settings-pop">
-            <div className="pop-head">
-              <strong>Quick settings</strong>
+          <Popover open={open === 'me'} onClose={close} className="user-pop">
+            <div className="user-card">
+              <OwnerMark size={44} />
+              <div>
+                <strong>{OWNER.name}</strong>
+                <small>{OWNER.role}</small>
+              </div>
             </div>
             <MenuItem icon="gear" onClick={() => (close(), go('settings'))}>
-              All settings
-            </MenuItem>
-            <MenuItem icon="replay" onClick={() => (close(), replayIntro())}>
-              Replay intro animation
+              Settings
             </MenuItem>
             <MenuItem icon="keyboard" onClick={() => (close(), openModal('shortcuts'))}>
               Keyboard shortcuts
@@ -246,33 +245,9 @@ export function TopBar({ views }) {
             <MenuItem icon={reduceMotion ? 'check' : 'sparkle'} onClick={() => setReduceMotion(!reduceMotion)}>
               {reduceMotion ? 'Reduced motion is on' : 'Reduce motion'}
             </MenuItem>
-          </Popover>
-        </div>
-
-        <div className="anchor">
-          <button type="button" className={`fx-me ${open === 'me' ? 'on' : ''}`} onClick={() => toggle('me')} aria-label="Account menu">
-            <Face id="me" size={58} />
-          </button>
-          <Popover open={open === 'me'} onClose={close} className="user-pop">
-            <div className="user-card">
-              <Face id="me" size={44} />
-              <div>
-                <strong>{data.TEAM.me.name}</strong>
-                <small>{data.TEAM.me.role}</small>
-              </div>
-            </div>
-            <MenuItem icon="user" onClick={() => (close(), go('profile'))}>
-              My profile
-            </MenuItem>
-            <MenuItem icon="bookmark" onClick={() => (close(), go('saved'))}>
-              Saved items
-            </MenuItem>
-            <MenuItem icon="gear" onClick={() => (close(), go('settings'))}>
-              Settings
-            </MenuItem>
             <hr />
             <MenuItem icon="logout" tone="danger" onClick={() => (close(), openModal('logout'))}>
-              Log out
+              Sign Out
             </MenuItem>
           </Popover>
         </div>
@@ -307,8 +282,8 @@ function Marked({ text, hits }) {
 
 export function CommandPalette({ views }) {
   const app = useApp()
-  const { theme, switchTheme, replayIntro, reduceMotion, setReduceMotion, toast, openModal } = app
-  const { paletteOpen, closePalette, go, view, openFx, addMember, deals, leads, clients, quotes } = useCrm()
+  const { theme, switchTheme, reduceMotion, setReduceMotion, toast, openModal } = app
+  const { paletteOpen, closePalette, go, view, quotes, calls, walkthroughs, leads, bookings } = useCrm()
   const [phase, setPhase] = useState('closed')
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(0)
@@ -350,15 +325,8 @@ export function CommandPalette({ views }) {
         const n = railViews.indexOf(p)
         return { id: `go-${p.id}`, group: 'Go to', icon: p.icon, stroke: p.stroke, label: p.label, hint: p.hint, keys: n >= 0 && n < 9 ? String(n + 1) : null, current: view === p.id, run: () => go(p.id) }
       }),
-      { id: 'new-deal', group: 'Create', icon: 'kanban', label: 'New deal', hint: 'Add a deal to the pipeline', keys: 'D', run: () => openFx('deal') },
-      { id: 'new-lead', group: 'Create', icon: 'leads', label: 'Add lead', hint: 'Capture a new lead', keys: 'L', run: () => openFx('lead') },
-      { id: 'new-task', group: 'Create', icon: 'checkSquare', label: 'New task', hint: 'Call, email, meeting or to-do', run: () => openFx('task') },
-      { id: 'new-quote', group: 'Create', icon: 'receipt', label: 'New quote', hint: 'Draft a proposal', keys: 'N', run: () => openFx('quote') },
-      { id: 'new-meeting', group: 'Create', icon: 'calendar', label: 'Book a meeting', hint: 'With a Google Meet link', run: () => openFx('meeting', { day: 0, slot: 's8' }) },
-      { id: 'new-note', group: 'Create', icon: 'doc', label: 'New note', hint: 'Meeting notes and ideas', run: () => openFx('note') },
       { id: 'theme', group: 'Actions', icon: theme === 'dark' ? 'sun' : 'moon', label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', hint: 'Change the whole workspace theme', keys: 'T', run: () => switchTheme(theme === 'dark' ? 'light' : 'dark') },
-      { id: 'member', group: 'Actions', icon: 'users', label: 'Add member', hint: 'Invite the next teammate', run: () => addMember() },
-      { id: 'intro', group: 'Actions', icon: 'sparkle', label: 'Replay intro', hint: 'Watch the opening again', run: replayIntro },
+      { id: 'settings', group: 'Actions', icon: 'gear', label: 'Open settings', hint: 'Profile, theme, and notifications', run: () => go('settings') },
       { id: 'keys', group: 'Actions', icon: 'keyboard', label: 'Keyboard shortcuts', hint: 'Every shortcut in one list', keys: '?', run: () => openModal('shortcuts') },
       {
         id: 'motion',
@@ -373,21 +341,22 @@ export function CommandPalette({ views }) {
       },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [views, view, go, openFx, theme, switchTheme, addMember, replayIntro, reduceMotion, setReduceMotion, toast, openModal],
+    [views, view, go, theme, switchTheme, reduceMotion, setReduceMotion, toast, openModal],
   )
 
-  /* records only show up once you type: deals, leads, clients and quotes */
+  /* Homeowners, calls, quotes, and visits — only after you start typing. */
   const records = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (q.length < 2) return []
-    const has = (s) => s.toLowerCase().includes(q)
+    const has = (...parts) => parts.some((part) => String(part || '').toLowerCase().includes(q))
     return [
-      ...deals.filter((d) => has(d.company) || has(d.title) || has(d.id)).slice(0, 4).map((d) => ({ id: `d-${d.id}`, group: 'Deals', icon: 'kanban', label: `${d.company} · ${d.title}`, hint: `${d.id} · ${stageOf(d.stage).label} · ${usd(d.value)}`, run: () => go('pipeline') })),
-      ...leads.filter((l) => has(l.name) || has(l.company)).slice(0, 3).map((l) => ({ id: `l-${l.id}`, group: 'Leads', icon: 'leads', label: l.name, hint: `${l.company} · score ${l.score}`, run: () => go('leads') })),
-      ...clients.filter((c) => has(c.name) || has(c.contact)).slice(0, 3).map((c) => ({ id: `c-${c.id}`, group: 'Clients', icon: 'users', label: c.name, hint: `Client · ${c.contact}`, run: () => go('clients') })),
-      ...quotes.filter((x) => has(x.title) || has(x.id) || has(x.client)).slice(0, 3).map((x) => ({ id: `q-${x.id}`, group: 'Quotes', icon: 'receipt', label: x.title, hint: `${x.id} · ${x.client} · ${usd(x.amount)}`, run: () => go('quotes') })),
+      ...quotes.filter((item) => has(item.homeowner, item.issue, item.trade, item.id)).slice(0, 4).map((item) => ({ id: `q-${item.id}`, group: 'Quotes', icon: 'receipt', label: `${item.homeowner} · ${item.issue}`, hint: `${item.id} · ${STATUS_LABEL[item.status]} · ${usd(quoteMoney(item).total)}`, run: () => go('quotes', { id: item.id }) })),
+      ...calls.filter((item) => has(item.caller, item.issue, item.trade)).slice(0, 3).map((item) => ({ id: `call-${item.id}`, group: 'Calls', icon: 'phone', label: item.caller, hint: `${item.trade} · ${item.outcome}`, run: () => go('calls') })),
+      ...walkthroughs.filter((item) => has(item.homeowner, item.equipment, item.trade)).slice(0, 3).map((item) => ({ id: `walk-${item.id}`, group: 'Walkthroughs', icon: 'video', label: item.homeowner, hint: item.equipment, run: () => go('walkthroughs', { id: item.id }) })),
+      ...leads.filter((item) => has(item.name, item.issue, item.trade)).slice(0, 3).map((item) => ({ id: `lead-${item.id}`, group: 'Leads', icon: 'chat', label: item.name, hint: `${item.trade} · ${item.issue}`, run: () => go('leads') })),
+      ...bookings.filter((item) => has(item.homeowner, item.service, item.trade)).slice(0, 3).map((item) => ({ id: `job-${item.id}`, group: 'Schedule', icon: 'calendar', label: `${item.homeowner} · ${item.service}`, hint: `${item.trade} · ${item.status}`, run: () => go('calendar') })),
     ]
-  }, [query, deals, leads, clients, quotes, go])
+  }, [query, quotes, calls, walkthroughs, leads, bookings, go])
 
   const shown = useMemo(() => {
     const q = query.trim()
@@ -453,7 +422,7 @@ export function CommandPalette({ views }) {
               setIndex(0)
             }}
             onKeyDown={onKey}
-            placeholder="Jump to a page, run an action or find a deal…"
+            placeholder="Search calls, quotes, and pages…"
             role="combobox"
             aria-expanded="true"
             aria-controls="cmdk-list"
