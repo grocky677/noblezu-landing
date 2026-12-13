@@ -4,9 +4,11 @@ import {
   TRADES,
   adoptRemoteStatus,
   approveSubmission,
+  cancelBooking,
   cleanNarrative,
   clearSubmissions,
   completeSubmission,
+  deleteSubmission,
   fetchRemoteEstimates,
   getSubmissionsSnapshot,
   holdSubmission,
@@ -24,6 +26,7 @@ const NAV = [
   { id: 'overview', label: 'Overview' },
   { id: 'reviews', label: 'Reviews & Quotes' },
   { id: 'recordings', label: 'Recordings' },
+  { id: 'bookings', label: 'Bookings' },
   { id: 'clients', label: 'Clients' },
   { id: 'messages', label: 'Messages' },
   { id: 'calendar', label: 'Calendar' },
@@ -94,13 +97,14 @@ function isFinished(status) {
 
 function statusLabel(status) {
   if (status === 'approved') return 'Approved'
+  if (status === 'booked') return 'Booked'
   if (status === 'hold') return 'Needs info'
   if (isFinished(status)) return 'Finished'
   return 'Pending approval'
 }
 
 function statusClass(status) {
-  if (status === 'approved') return 'is-approved'
+  if (status === 'approved' || status === 'booked') return status === 'booked' ? 'is-booked' : 'is-approved'
   if (status === 'hold') return 'is-hold'
   if (isFinished(status)) return 'is-finished'
   return 'is-pending'
@@ -111,8 +115,10 @@ function channelBadge(kind, channel) {
     .trim()
     .toLowerCase()
     .replace(/[_-]+/g, ' ')
+  if (status === 'not configured') return kind === 'email' ? 'Email not set up' : 'SMS not set up'
+  if (status === 'skipped') return 'Skipped'
+  if (status === 'failed') return 'Failed'
   const to = String(channel?.to || '').trim()
-  const failed = status.includes('fail') || status.includes('error') || Boolean(channel?.error)
   const sent = status.includes('sent') || status === 'ok' || status === 'success' || status === 'delivered'
   const missing =
     !to ||
@@ -121,21 +127,106 @@ function channelBadge(kind, channel) {
     status.includes('missing') ||
     status === 'none' ||
     status === 'no'
-  if (failed) return 'Failed'
   if (sent) return kind === 'email' ? 'Email Sent' : 'SMS Sent'
   if (missing) return kind === 'email' ? 'No Email' : 'No Phone'
   return kind === 'email' ? 'Email Ready (Provider Not Configured)' : 'SMS Ready (Provider Not Configured)'
 }
 
+function channelClass(label) {
+  if (label === 'Failed') return 'is-hold'
+  if (label === 'Skipped' || label.endsWith('not set up')) return 'is-neutral'
+  if (label.includes('Sent')) return 'is-approved'
+  return 'is-pending'
+}
+
 function approvalBanner(name, result) {
-  if (!result) {
-    return `Quote approved for ${name}. Email and SMS status will appear in Messages when the server confirms delivery.`
+  const summary = !result
+    ? `Quote approved for ${name}. Email and SMS status will appear in Messages when the server confirms delivery.`
+    : `Quote approved for ${name}. Email: ${channelBadge('email', result.email)}${result.email?.to ? ` to ${result.email.to}` : ''}. SMS: ${channelBadge('sms', result.sms)}${result.sms?.to ? ` to ${result.sms.to}` : ''}.`
+  return `${summary}\nCustomer was emailed a booking link.`
+}
+
+const BOOKING_WINDOWS = {
+  morning: { label: 'Morning', hours: '8–12' },
+  afternoon: { label: 'Afternoon', hours: '12–4' },
+  evening: { label: 'Evening', hours: '4–7' },
+}
+
+function parseBookingDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || '').trim())
+  if (!match) return null
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return Number.isNaN(date.getTime()) ? null : date
+}
+
+function startOfDay(day) {
+  const date = new Date(day)
+  date.setHours(0, 0, 0, 0)
+  return date
+}
+
+function bookingDayLabel(value) {
+  const date = parseBookingDate(value)
+  if (!date) return ''
+  return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
+}
+
+function windowDetail(windowId) {
+  const window = BOOKING_WINDOWS[windowId]
+  if (!window) return ''
+  return `${window.label} · ${window.hours}`
+}
+
+function bookingBadge(submission) {
+  const booking = submission?.booking
+  const booked = booking?.status === 'booked' && booking.date && parseBookingDate(booking.date)
+  if (booked) {
+    const day = bookingDayLabel(booking.date)
+    const label = BOOKING_WINDOWS[booking.window]?.label
+    return { kind: 'booked', text: label ? `Booked: ${day} · ${label}` : `Booked: ${day}` }
   }
-  const email = channelBadge('email', result.email)
-  const sms = channelBadge('sms', result.sms)
-  const emailTo = result.email?.to ? ` to ${result.email.to}` : ''
-  const smsTo = result.sms?.to ? ` to ${result.sms.to}` : ''
-  return `Quote approved for ${name}. Email: ${email}${emailTo}. SMS: ${sms}${smsTo}.`
+  if (submission?.status === 'approved') return { kind: 'awaiting', text: 'Awaiting customer booking' }
+  return null
+}
+
+function isUpcomingBooking(item, today = new Date()) {
+  const booking = item?.booking
+  if (!booking || booking.status !== 'booked' || isFinished(item.status)) return false
+  const date = parseBookingDate(booking.date)
+  if (!date) return true
+  return date >= startOfDay(today)
+}
+
+function compareBookings(a, b, direction) {
+  const aTime = parseBookingDate(a.booking?.date)?.getTime()
+  const bTime = parseBookingDate(b.booking?.date)?.getTime()
+  if (aTime == null && bTime == null) return 0
+  if (aTime == null) return 1
+  if (bTime == null) return -1
+  if (aTime !== bTime) return direction * (aTime - bTime)
+  const order = { morning: 0, afternoon: 1, evening: 2 }
+  return direction * ((order[a.booking?.window] ?? 3) - (order[b.booking?.window] ?? 3))
+}
+
+function extensionForMime(mime) {
+  const text = String(mime || '').toLowerCase()
+  if (text.includes('webm')) return 'webm'
+  if (text.includes('quicktime')) return 'mov'
+  if (text.includes('ogg')) return 'ogg'
+  if (text.includes('m4v')) return 'm4v'
+  if (text.includes('mp4') || text.includes('mpeg')) return 'mp4'
+  return ''
+}
+
+function extensionForUrl(url) {
+  const match = String(url || '').match(/\.([a-z0-9]{2,5})(?:\?|#|$)/i)
+  const ext = match ? match[1].toLowerCase() : ''
+  if (ext === 'webm' || ext === 'mp4' || ext === 'mov' || ext === 'm4v' || ext === 'ogg') return ext
+  return ''
+}
+
+function recordingExtension(submission) {
+  return extensionForMime(submission?.videoContentType) || extensionForUrl(videoSource(submission)) || 'mp4'
 }
 
 function fileSlug(value) {
@@ -210,6 +301,7 @@ function activityOf(item) {
     Date.parse(item?.reopenedAt) || 0,
     Date.parse(item?.completedAt) || 0,
     Date.parse(item?.approvedAt) || 0,
+    Date.parse(item?.booking?.bookedAt) || 0,
   )
 }
 
@@ -236,12 +328,16 @@ function mergeLead(localItem, remoteItem) {
   }
   const secondary = primary === localItem ? remoteItem : localItem
   const notifications = mergeNotifications(localItem.notifications, remoteItem.notifications)
+  const booking = primary.booking || secondary.booking
+  const videoContentType = primary.videoContentType || secondary.videoContentType
   return {
     ...secondary,
     ...primary,
     media: primary.media && primary.media.kind !== 'none' ? primary.media : secondary.media,
     videoUrl: primary.videoUrl || secondary.videoUrl,
     recordingUrl: primary.recordingUrl || secondary.recordingUrl,
+    ...(videoContentType ? { videoContentType } : {}),
+    ...(booking ? { booking } : {}),
     photos: primary.photos?.length ? primary.photos : secondary.photos,
     frames: primary.frames?.length ? primary.frames : secondary.frames,
     chapters: primary.chapters?.length ? primary.chapters : secondary.chapters,
@@ -389,6 +485,9 @@ export default function OwnerApp() {
   const [banner, setBanner] = useState('')
   const [profile, setProfile] = useState(loadProfile)
   const [recordingsFilter, setRecordingsFilter] = useState('all')
+  const [recordingFocus, setRecordingFocus] = useState('')
+  const [confirm, setConfirm] = useState(null)
+  const [confirmBusy, setConfirmBusy] = useState(false)
   const session = readOwnerSession()
   const ownerId = session?.ownerId || 'demo'
 
@@ -433,12 +532,14 @@ export default function OwnerApp() {
   }, [])
 
   const pending = submissions.filter((item) => item.status === 'pending')
-  const approved = submissions.filter((item) => item.status === 'approved')
+  const approved = submissions.filter((item) => item.status === 'approved' || item.status === 'booked')
+  const upcomingBookings = submissions.filter((item) => isUpcomingBooking(item))
   const open = submissions.find((item) => item.id === openId) ?? null
   const titles = {
     overview: 'Overview',
     reviews: 'Reviews & Quotes',
     recordings: 'Recordings',
+    bookings: 'Bookings',
     clients: 'Clients',
     messages: 'Messages',
     calendar: 'Calendar',
@@ -482,6 +583,58 @@ export default function OwnerApp() {
     setBanner(`${saved.name} moved back to ${statusLabel(saved.status)}.`)
   }
 
+  const refreshRemote = async () => {
+    const next = await fetchRemoteEstimates()
+    if (next) setRemoteSubmissions(next)
+    return next
+  }
+
+  const deleteLead = async (submission) => {
+    const ok = await deleteSubmission(submission.id)
+    if (!ok) {
+      setBanner(`Could not delete the lead for ${submission.name}. Try again.`)
+      return false
+    }
+    setRemoteSubmissions((current) => current.filter((item) => item.id !== submission.id))
+    setOpenId((current) => (current === submission.id ? null : current))
+    setBanner(`${submission.name} was deleted.`)
+    const next = await fetchRemoteEstimates()
+    if (next) setRemoteSubmissions(next.filter((item) => item.id !== submission.id))
+    return true
+  }
+
+  const cancelLeadBooking = async (submission) => {
+    const saved = await cancelBooking(submission.id, submission)
+    if (!saved) {
+      setBanner(`Could not cancel the booking for ${submission.name}. Try again.`)
+      return false
+    }
+    setRemoteSubmissions((current) => current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)))
+    setBanner(`Booking cancelled for ${saved.name}.`)
+    await refreshRemote()
+    return true
+  }
+
+  const viewRecording = (submission) => {
+    setRecordingsFilter('all')
+    setRecordingFocus(submission.id)
+    go('recordings')
+  }
+
+  const askConfirm = (kind, submission) => {
+    setConfirmBusy(false)
+    setConfirm({ kind, submission })
+  }
+
+  const runConfirm = async () => {
+    if (!confirm || confirmBusy) return
+    setConfirmBusy(true)
+    const current = confirm
+    const ok = current.kind === 'delete' ? await deleteLead(current.submission) : await cancelLeadBooking(current.submission)
+    setConfirmBusy(false)
+    if (ok) setConfirm(null)
+  }
+
   const applyAgentActions = async (actions) => {
     const safe = (Array.isArray(actions) ? actions : []).filter(
       (action) => action && (action.estimateId || /status|approve|finish|complete|hold|note/i.test(String(action.type || ''))),
@@ -520,7 +673,7 @@ export default function OwnerApp() {
               type="button"
               aria-current={view === item.id ? 'page' : undefined}
               onClick={() => go(item.id)}
-              data-testid={item.id === 'reviews' || item.id === 'recordings' || item.id === 'agent' || item.id === 'messages' ? `nav-${item.id}` : undefined}
+              data-testid={['reviews', 'recordings', 'bookings', 'agent', 'messages'].includes(item.id) ? `nav-${item.id}` : undefined}
             >
               {item.label}
               {item.id === 'reviews' && pending.length > 0 ? (
@@ -531,6 +684,11 @@ export default function OwnerApp() {
               {item.id === 'recordings' ? (
                 <span className="od-count" data-testid="recordings-badge">
                   {submissions.length}
+                </span>
+              ) : null}
+              {item.id === 'bookings' ? (
+                <span className="od-count" data-testid="bookings-badge">
+                  {upcomingBookings.length}
                 </span>
               ) : null}
             </button>
@@ -566,9 +724,13 @@ export default function OwnerApp() {
           <p className="od-quiet">{profile.businessName || 'No business name yet'}</p>
         </header>
         {banner ? (
-          <p className="od-banner" role="status" data-testid="approval-banner">
-            {banner}
-          </p>
+          <div className="od-banner" role="status" data-testid="approval-banner">
+            {banner.split('\n').map((line) => (
+              <p key={line} data-testid={line === 'Customer was emailed a booking link.' ? 'booking-link-note' : undefined}>
+                {line}
+              </p>
+            ))}
+          </div>
         ) : null}
         {view === 'overview' ? (
           <Overview submissions={submissions} pending={pending} onReview={setOpenId} />
@@ -580,10 +742,20 @@ export default function OwnerApp() {
             profile={profile}
             filter={recordingsFilter}
             onFilter={setRecordingsFilter}
+            focusId={recordingFocus}
             onReview={setOpenId}
             onFinish={finishLead}
             onReopen={reopenLead}
+            onDelete={(item) => askConfirm('delete', item)}
             onOpenReviews={() => go('reviews')}
+          />
+        ) : null}
+        {view === 'bookings' ? (
+          <Bookings
+            submissions={submissions}
+            onFinish={finishLead}
+            onCancel={(item) => askConfirm('cancel', item)}
+            onViewRecording={viewRecording}
           />
         ) : null}
         {view === 'clients' ? <Clients approved={approved} /> : null}
@@ -629,8 +801,154 @@ export default function OwnerApp() {
           }}
           onFinish={() => finishLead(open)}
           onReopen={() => reopenLead(open)}
+          onDelete={() => askConfirm('delete', open)}
         />
       ) : null}
+      {confirm ? (
+        <ConfirmDialog
+          title={confirm.kind === 'delete' ? 'Delete lead' : 'Cancel booking'}
+          body={
+            confirm.kind === 'delete'
+              ? `Delete ${confirm.submission.name}? This removes the lead, the quote, and the saved files.`
+              : `Cancel the booking for ${confirm.submission.name}? The visit leaves the upcoming schedule.`
+          }
+          confirmLabel={confirm.kind === 'delete' ? 'Delete lead' : 'Cancel booking'}
+          busy={confirmBusy}
+          onConfirm={runConfirm}
+          onClose={() => {
+            if (!confirmBusy) setConfirm(null)
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
+
+function BookingBadge({ submission }) {
+  const badge = bookingBadge(submission)
+  if (!badge) return null
+  return (
+    <span className={`od-status ${badge.kind === 'booked' ? 'is-booked' : 'is-neutral'}`} data-testid={badge.kind === 'booked' ? 'booking-badge' : 'awaiting-booking'}>
+      {badge.text}
+    </span>
+  )
+}
+
+function Bookings({ submissions, onFinish, onCancel, onViewRecording }) {
+  const listed = submissions.filter((item) => item.booking && (item.booking.status === 'booked' || item.booking.status === 'cancelled'))
+  const upcoming = listed.filter((item) => isUpcomingBooking(item)).sort((a, b) => compareBookings(a, b, 1))
+  const past = listed.filter((item) => !isUpcomingBooking(item)).sort((a, b) => compareBookings(a, b, -1))
+  return (
+    <section className="od-card" data-testid="bookings-view">
+      <header>
+        <h2>Bookings</h2>
+        <span>{upcoming.length === 1 ? '1 upcoming' : `${upcoming.length} upcoming`}</span>
+      </header>
+      {listed.length === 0 ? (
+        <div className="od-empty">
+          <p data-testid="bookings-empty">No bookings yet. When a customer picks a time from the quote link, the visit shows up here.</p>
+        </div>
+      ) : (
+        <>
+          <BookingGroup title="Upcoming" testId="bookings-upcoming" items={upcoming} empty="No upcoming bookings." onFinish={onFinish} onCancel={onCancel} onViewRecording={onViewRecording} />
+          <BookingGroup title="Past" testId="bookings-past" items={past} empty="No past bookings." onFinish={onFinish} onCancel={onCancel} onViewRecording={onViewRecording} />
+        </>
+      )}
+    </section>
+  )
+}
+
+function BookingGroup({ title, testId, items, empty, onFinish, onCancel, onViewRecording }) {
+  return (
+    <section className="od-booking-group" data-testid={testId}>
+      <h3>{title}</h3>
+      {items.length === 0 ? <p className="od-hint">{empty}</p> : null}
+      <div className="od-list">
+        {items.map((item) => (
+          <BookingCard key={item.id} submission={item} onFinish={onFinish} onCancel={onCancel} onViewRecording={onViewRecording} />
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function BookingCard({ submission, onFinish, onCancel, onViewRecording }) {
+  const booking = submission.booking
+  const when = [bookingDayLabel(booking?.date), windowDetail(booking?.window)].filter(Boolean).join(' · ')
+  const cancelled = booking?.status === 'cancelled'
+  return (
+    <article className="od-booking" data-testid="booking-card" data-booking-id={submission.id}>
+      <div>
+        <div className="od-row-top">
+          <strong>{submission.name}</strong>
+          {cancelled ? <span className="od-status is-neutral">Cancelled</span> : <BookingBadge submission={submission} />}
+        </div>
+        <p>{leadSummary(submission)}</p>
+        {when ? (
+          <p className="od-meta" data-testid="booking-when">
+            {when}
+          </p>
+        ) : null}
+        {booking?.notes ? (
+          <p className="od-hint" data-testid="booking-notes">
+            {booking.notes}
+          </p>
+        ) : null}
+        {submission.phone || submission.email ? (
+          <small className="od-meta" data-testid="booking-contact">
+            {submission.phone ? <a href={`tel:${submission.phone}`}>{submission.phone}</a> : null}
+            {submission.phone && submission.email ? ' · ' : null}
+            {submission.email ? <a href={`mailto:${submission.email}`}>{submission.email}</a> : null}
+          </small>
+        ) : null}
+      </div>
+      <div className="od-row-side">
+        <b>{money(quoteTotal(submission))}</b>
+        <span className="od-meta">Approved amount</span>
+        {isFinished(submission.status) ? null : (
+          <button type="button" className="od-finish" data-testid="mark-finished" onClick={() => onFinish(submission)}>
+            Mark as Finished
+          </button>
+        )}
+        {booking?.status === 'booked' ? (
+          <button type="button" className="od-hold" data-testid="cancel-booking" onClick={() => onCancel(submission)}>
+            Cancel booking
+          </button>
+        ) : null}
+        <button type="button" className="od-review" data-testid="view-recording" onClick={() => onViewRecording(submission)}>
+          View recording
+        </button>
+      </div>
+    </article>
+  )
+}
+
+function ConfirmDialog({ title, body, confirmLabel, busy, onConfirm, onClose }) {
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key !== 'Escape' || busy) return
+      event.preventDefault()
+      event.stopPropagation()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [busy, onClose])
+
+  return (
+    <div className="od-confirm" role="presentation" onClick={() => { if (!busy) onClose() }}>
+      <div className="od-confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" data-testid="confirm-dialog" onClick={(event) => event.stopPropagation()}>
+        <h2 id="confirm-title">{title}</h2>
+        <p>{body}</p>
+        <div className="od-confirm-actions">
+          <button type="button" className="od-hold" onClick={onClose} disabled={busy}>
+            Keep
+          </button>
+          <button type="button" className="od-delete" data-testid="confirm-action" onClick={onConfirm} disabled={busy} autoFocus>
+            {busy ? 'Working…' : confirmLabel}
+          </button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -643,9 +961,9 @@ function Kpis({ submissions }) {
   const pending = submissions.filter((item) => item.status === 'pending').length
   const booked = submissions.filter((item) => {
     const approvedAt = parseDate(item.approvedAt)
-    return item.status === 'approved' && approvedAt && approvedAt >= weekStart && approvedAt < weekEnd
+    return (item.status === 'approved' || item.status === 'booked') && approvedAt && approvedAt >= weekStart && approvedAt < weekEnd
   })
-  const quoted = submissions.filter((item) => item.status === 'approved').reduce((sum, item) => sum + quoteTotal(item), 0)
+  const quoted = submissions.filter((item) => item.status === 'approved' || item.status === 'booked').reduce((sum, item) => sum + quoteTotal(item), 0)
   const cards = [
     ['kpi-walkthroughs', "Today's Walkthroughs", String(walkthroughs)],
     ['kpi-pending', 'Pending Approvals', String(pending)],
@@ -765,6 +1083,7 @@ function Reviews({ submissions, onReview, onFinish }) {
                 <div className="od-row-top">
                   <strong>{item.name}</strong>
                   <span className={`od-status ${statusClass(item.status)}`}>{statusLabel(item.status)}</span>
+                  <BookingBadge submission={item} />
                 </div>
                 <p>{leadSummary(item)}</p>
                 <small className="od-meta">
@@ -816,7 +1135,14 @@ function SavedFiles({ submission, profile }) {
                 Includes customer + AI voice audio
               </p>
             ) : null}
-            <a className="od-file-link" href={videoUrl} download={`${slug}-recording.mp4`} target="_blank" rel="noreferrer" data-testid="download-video">
+            <a
+              className="od-file-link"
+              href={videoUrl}
+              download={`${slug}-recording.${recordingExtension(submission)}`}
+              target="_blank"
+              rel="noreferrer"
+              data-testid="download-video"
+            >
               Download Video
             </a>
           </>
@@ -881,11 +1207,25 @@ function SavedFiles({ submission, profile }) {
   )
 }
 
-function Recordings({ submissions, profile, filter, onFilter, onReview, onFinish, onReopen, onOpenReviews }) {
+function Recordings({ submissions, profile, filter, onFilter, focusId, onReview, onFinish, onReopen, onDelete, onOpenReviews }) {
   const [query, setQuery] = useState('')
   const finished = submissions.filter((item) => isFinished(item.status))
   const pool = filter === 'finished' ? finished : submissions
   const visible = pool.filter((item) => matchesQuery(item, query))
+
+  useEffect(() => {
+    if (!focusId) return undefined
+    setQuery('')
+    return undefined
+  }, [focusId])
+
+  useEffect(() => {
+    if (!focusId || query) return undefined
+    const node = document.querySelector(`[data-recording-id="${CSS.escape(focusId)}"]`)
+    if (node) node.scrollIntoView({ block: 'center' })
+    return undefined
+  }, [focusId, query, visible.length])
+
   return (
     <section className="od-card" data-testid="recordings-view">
       <header>
@@ -932,12 +1272,18 @@ function Recordings({ submissions, profile, filter, onFilter, onReview, onFinish
       ) : (
         <div className="od-list">
           {visible.map((item) => (
-            <article key={item.id} className="od-recording" data-testid="recording-card">
+            <article
+              key={item.id}
+              className={focusId === item.id ? 'od-recording is-focused' : 'od-recording'}
+              data-testid="recording-card"
+              data-recording-id={item.id}
+            >
               <div className="od-recording-head">
                 <div>
                   <div className="od-row-top">
                     <strong>{item.name}</strong>
                     <span className={`od-status ${statusClass(item.status)}`}>{statusLabel(item.status)}</span>
+                    <BookingBadge submission={item} />
                   </div>
                   <p>{leadSummary(item)}</p>
                   <small className="od-meta">
@@ -957,6 +1303,9 @@ function Recordings({ submissions, profile, filter, onFilter, onReview, onFinish
                       Mark as Finished
                     </button>
                   )}
+                  <button type="button" className="od-delete" data-testid="delete-lead" onClick={() => onDelete(item)}>
+                    Delete lead
+                  </button>
                 </div>
               </div>
               <SavedFiles submission={item} profile={profile} />
@@ -985,7 +1334,8 @@ function Clients({ approved }) {
               <div>
                 <div className="od-row-top">
                   <strong>{item.name}</strong>
-                  <span className="od-status is-approved">Booked</span>
+                  <span className={`od-status ${statusClass(item.status)}`}>{statusLabel(item.status)}</span>
+                  <BookingBadge submission={item} />
                 </div>
                 <p>{item.address}</p>
                 <small className="od-meta">
@@ -1011,6 +1361,11 @@ function NoticeCard({ notice }) {
     <article className="od-notice" data-testid="notification-row">
       <div className="od-row-top">
         <strong>{notice.customerName}</strong>
+        {notice.type === 'booking_confirmed' ? (
+          <span className="od-status is-booked" data-testid="booking-notice-badge">
+            Booking
+          </span>
+        ) : null}
         <span className="od-meta">{notice.businessName}</span>
       </div>
       <p>
@@ -1018,11 +1373,11 @@ function NoticeCard({ notice }) {
       </p>
       <div className="od-notice-channels">
         <span>Email {notice.email?.to || 'not on file'}</span>
-        <span className={`od-status ${statusClass(emailLabel === 'Failed' ? 'hold' : emailLabel.includes('Sent') ? 'approved' : 'pending')}`} data-testid="email-status">
+        <span className={`od-status ${channelClass(emailLabel)}`} data-testid="email-status">
           {emailLabel}
         </span>
         <span>Phone {notice.sms?.to || 'not on file'}</span>
-        <span className={`od-status ${statusClass(smsLabel === 'Failed' ? 'hold' : smsLabel.includes('Sent') ? 'approved' : 'pending')}`} data-testid="sms-status">
+        <span className={`od-status ${channelClass(smsLabel)}`} data-testid="sms-status">
           {smsLabel}
         </span>
       </div>
@@ -1041,7 +1396,7 @@ function Messages({ submissions, profile }) {
       })),
     )
     .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0))
-  const quoted = submissions.filter((item) => item.approvedAt && (item.status === 'approved' || isFinished(item.status)))
+  const quoted = submissions.filter((item) => item.approvedAt && (item.status === 'approved' || item.status === 'booked' || isFinished(item.status)))
   return (
     <div className="od-stack">
       <section className="od-card">
@@ -1287,6 +1642,7 @@ function OverviewPanel({ submission }) {
         <dt>Status</dt>
         <dd>
           <span className={`od-status ${statusClass(submission.status)}`}>{statusLabel(submission.status)}</span>
+          <BookingBadge submission={submission} />
         </dd>
       </dl>
     </>
@@ -1450,7 +1806,7 @@ function CallMedia({ submission }) {
   )
 }
 
-function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen }) {
+function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen, onDelete }) {
   const [tab, setTab] = useState('overview')
   const [lines, setLines] = useState(() => submission.lines.map((line) => ({ ...line })))
   const [note, setNote] = useState(submission.note)
@@ -1478,6 +1834,7 @@ function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen })
           <div>
             <p className="od-kicker">Review</p>
             <h2 id="review-title">{submission.name}</h2>
+            <BookingBadge submission={submission} />
           </div>
           <div className="od-drawer-actions">
             {isFinished(submission.status) ? (
@@ -1489,6 +1846,9 @@ function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen })
                 Mark as Finished
               </button>
             )}
+            <button type="button" className="od-delete" data-testid="delete-lead" onClick={onDelete}>
+              Delete lead
+            </button>
             <button type="button" className="od-close" onClick={onClose}>
               Close
             </button>
@@ -1550,7 +1910,7 @@ function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen })
 function Estimate({ submission, lines, note, onLines, onNote, onApprove, onHold }) {
   const [sending, setSending] = useState(false)
   const total = lines.reduce((sum, line) => sum + (Number(line.price) || 0), 0)
-  const locked = submission.status === 'approved' || isFinished(submission.status)
+  const locked = submission.status === 'approved' || submission.status === 'booked' || isFinished(submission.status)
   const latest = submission.notifications?.[0]
   return (
     <div data-testid="estimate-panel">

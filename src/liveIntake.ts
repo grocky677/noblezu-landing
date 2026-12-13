@@ -113,6 +113,8 @@ export type NoticeChannel = {
 export type QuoteNotification = {
   id: string;
   at: string;
+  /** Normalized API type, such as `booking_confirmed` or `quote_approved`. */
+  type: string;
   event: string;
   message: string;
   customerName: string;
@@ -122,7 +124,21 @@ export type QuoteNotification = {
   estimateId?: string;
 };
 
-export type LeadStatus = "pending" | "approved" | "hold" | "completed";
+export type LeadStatus = "pending" | "approved" | "hold" | "completed" | "booked";
+
+export type BookingWindow = "morning" | "afternoon" | "evening";
+
+export type BookingState = "pending" | "booked" | "cancelled";
+
+export type EstimateBooking = {
+  token: string;
+  status: BookingState;
+  date: string;
+  window?: BookingWindow;
+  notes: string;
+  bookedAt?: string;
+  history: unknown[];
+};
 
 export type Submission = {
   id: string;
@@ -151,8 +167,12 @@ export type Submission = {
   /** False only when the recording explicitly has no customer / AI audio. */
   hasAudio?: boolean;
   /** Status before the job was marked finished, so it can move back. */
-  priorStatus?: "pending" | "approved" | "hold";
+  priorStatus?: "pending" | "approved" | "hold" | "booked";
   notifications?: QuoteNotification[];
+  /** Customer visit chosen from the booking link. Absent until the API sends one. */
+  booking?: EstimateBooking;
+  /** Video MIME type from the API, or inferred from the file URL. */
+  videoContentType?: string;
   approvedAt?: string;
   completedAt?: string;
   reopenedAt?: string;
@@ -189,8 +209,33 @@ function asString(value: unknown) {
 
 function readPriorStatus(value: unknown): Submission["priorStatus"] | undefined {
   const status = asString(value);
-  if (status === "pending" || status === "approved" || status === "hold") return status;
+  if (status === "pending" || status === "approved" || status === "hold" || status === "booked") return status;
   return undefined;
+}
+
+function normalizeNoticeType(value: string) {
+  return value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+function readBooking(value: unknown): EstimateBooking | undefined {
+  const item = asRecord(value);
+  if (!item) return undefined;
+  const statusRaw = asString(item.status).trim().toLowerCase();
+  if (statusRaw !== "pending" && statusRaw !== "booked" && statusRaw !== "cancelled") return undefined;
+  const windowRaw = asString(item.window).trim().toLowerCase();
+  const window: BookingWindow | undefined =
+    windowRaw === "morning" || windowRaw === "afternoon" || windowRaw === "evening" ? windowRaw : undefined;
+  const dateRaw = asString(item.date).trim();
+  const bookedAt = asString(item.bookedAt).trim();
+  return {
+    token: asString(item.token).trim(),
+    status: statusRaw,
+    date: /^\d{4}-\d{2}-\d{2}$/.test(dateRaw) ? dateRaw : "",
+    ...(window ? { window } : {}),
+    notes: asString(item.notes).trim(),
+    ...(bookedAt ? { bookedAt } : {}),
+    history: Array.isArray(item.history) ? item.history : [],
+  };
 }
 
 function readChannel(value: unknown): NoticeChannel {
@@ -213,13 +258,17 @@ function readNotification(
   const message = asString(item.message ?? item.body ?? item.text).trim();
   const email = readChannel(item.email ?? item.emailResult);
   const sms = readChannel(item.sms ?? item.smsResult);
-  if (!message && !email.to && !email.status && !sms.to && !sms.status) return null;
+  const typeRaw = asString(item.type).trim();
+  const eventRaw = asString(item.event ?? item.title).trim() || typeRaw;
+  const typeKey = normalizeNoticeType(typeRaw || eventRaw);
+  const bookingNotice = typeKey === "booking_confirmed";
+  if (!message && !email.to && !email.status && !sms.to && !sms.status && !bookingNotice) return null;
   const at = asString(item.at ?? item.createdAt ?? item.timestamp ?? item.sentAt).trim() || new Date().toISOString();
-  const eventRaw = asString(item.event ?? item.type ?? item.title).trim();
-  const event = !eventRaw || /approv/i.test(eventRaw) ? "Quote Approved" : eventRaw;
+  const event = bookingNotice ? "Booking confirmed" : !eventRaw || /approv/i.test(eventRaw) ? "Quote Approved" : eventRaw;
   return {
     id: asString(item.id).trim() || `notice-${context.id}-${index}-${at}`,
     at,
+    type: bookingNotice ? "booking_confirmed" : typeKey || "quote_approved",
     event,
     message,
     customerName: asString(item.customerName ?? item.name).trim() || context.name,
@@ -296,6 +345,7 @@ function readSubmission(value: unknown): Submission | null {
     businessName: asString(item.businessName),
     id: item.id,
   });
+  const booking = readBooking((item as { booking?: unknown }).booking);
   return withCallMedia(
     {
       id: item.id,
@@ -315,6 +365,7 @@ function readSubmission(value: unknown): Submission | null {
       media: readMedia(item.media),
       ...(priorStatus ? { priorStatus } : {}),
       ...(notifications.length ? { notifications } : {}),
+      ...(booking ? { booking } : {}),
       ...(asString(item.approvedAt) ? { approvedAt: asString(item.approvedAt) } : {}),
       ...(asString(item.completedAt) ? { completedAt: asString(item.completedAt) } : {}),
       ...(asString(item.reopenedAt) ? { reopenedAt: asString(item.reopenedAt) } : {}),
@@ -473,7 +524,7 @@ export type DashboardEstimate = {
   id: string;
   createdAt: string;
   source: string;
-  status: "pending_approval" | "approved" | "hold" | "completed";
+  status: "pending_approval" | "approved" | "hold" | "completed" | "booked";
   trade: string;
   customerName: string;
   phone: string;
@@ -494,13 +545,15 @@ export type DashboardEstimate = {
 
 function apiStatus(status: Submission["status"]): DashboardEstimate["status"] {
   if (status === "approved") return "approved";
+  if (status === "booked") return "booked";
   if (status === "hold") return "hold";
   if (status === "completed") return "completed";
   return "pending_approval";
 }
 
 function localStatus(status: string): Submission["status"] | null {
-  if (status === "approved" || status === "booked") return "approved";
+  if (status === "booked") return "booked";
+  if (status === "approved") return "approved";
   if (status === "hold") return "hold";
   if (status === "pending" || status === "pending_approval") return "pending";
   if (status === "completed" || status === "finished" || status === "complete") return "completed";
@@ -741,10 +794,59 @@ function audioIncluded(raw: Record<string, unknown>, mediaObj: Record<string, un
   return true;
 }
 
+function videoMimeFrom(value: unknown) {
+  const text = asString(value).trim().toLowerCase();
+  if (!text) return "";
+  if (text.includes("webm")) return "video/webm";
+  if (text.includes("quicktime") || text.includes("video/mov")) return "video/quicktime";
+  if (text.includes("ogg")) return "video/ogg";
+  if (text.includes("mp4") || text.includes("m4v") || text.includes("mpeg")) return "video/mp4";
+  return "";
+}
+
+function extensionMime(url: string) {
+  if (/\.webm(\?|#|$)/i.test(url)) return "video/webm";
+  if (/\.mov(\?|#|$)/i.test(url)) return "video/quicktime";
+  if (/\.ogg(\?|#|$)/i.test(url)) return "video/ogg";
+  if (/\.(mp4|m4v)(\?|#|$)/i.test(url)) return "video/mp4";
+  return "";
+}
+
+function readVideoContentType(raw: Record<string, unknown>, mediaObj: Record<string, unknown> | null, videoUrl: string) {
+  const candidates = [
+    raw.videoContentType,
+    raw.contentType,
+    raw.mimeType,
+    raw.mime,
+    mediaObj?.contentType,
+    mediaObj?.mimeType,
+    mediaObj?.mime,
+  ];
+  for (const candidate of candidates) {
+    const mime = videoMimeFrom(candidate);
+    if (mime) return mime;
+  }
+  if (Array.isArray(raw.media)) {
+    for (const entry of raw.media) {
+      if (!entry || typeof entry !== "object") continue;
+      const item = entry as Record<string, unknown>;
+      const type = asString(item.type ?? item.kind).toLowerCase();
+      const url = httpsMediaUrl(item.url) || httpsMediaUrl(item.videoUrl) || httpsMediaUrl(item.src);
+      const isVideo = type.includes("video") || type.includes("recording") || looksLikeVideoFile(url) || (videoUrl && url === videoUrl);
+      if (!isVideo) continue;
+      const mime = videoMimeFrom(item.contentType ?? item.mimeType ?? item.mime ?? item.type);
+      if (mime) return mime;
+    }
+  }
+  return extensionMime(videoUrl);
+}
+
 function readCallMedia(raw: Record<string, unknown>) {
   const mediaObj = asRecord(raw.media);
+  const videoUrl = readVideoUrl(raw, mediaObj);
   return {
-    videoUrl: readVideoUrl(raw, mediaObj),
+    videoUrl,
+    videoContentType: readVideoContentType(raw, mediaObj, videoUrl),
     recordingUrl: httpsMediaUrl(raw.recordingUrl),
     photos: readPhotoSources(raw, mediaObj),
     chapters: readChapters(mediaObj?.chapters) ?? readChapters(raw.chapters),
@@ -763,6 +865,7 @@ function withCallMedia(base: Submission, raw: object): Submission {
     next.videoUrl = call.videoUrl;
     next.hasAudio = call.hasAudio;
   }
+  if (call.videoContentType) next.videoContentType = call.videoContentType;
   if (call.recordingUrl) next.recordingUrl = call.recordingUrl;
   if (call.photos.length) next.photos = call.photos;
   if (call.chapters) next.chapters = call.chapters;
@@ -863,7 +966,7 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
       media = {
         kind: "video",
         name: asString(first.label) || "video",
-        mime: "video/mp4",
+        mime: readVideoContentType(raw, asRecord(raw.media), first.url) || extensionMime(first.url) || "video/mp4",
         size: 0,
         ...(poster ? { thumbnailDataUrl: poster } : {}),
       };
@@ -877,6 +980,7 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
   const businessName = asString(raw.businessName);
   const priorStatus = readPriorStatus(raw.priorStatus);
   const notifications = readNotificationList(raw.notifications, { name, businessName, id: item.id });
+  const booking = readBooking(raw.booking);
   return withCallMedia(
     {
       id: item.id,
@@ -896,6 +1000,7 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
       media,
       ...(priorStatus ? { priorStatus } : {}),
       ...(notifications.length ? { notifications } : {}),
+      ...(booking ? { booking } : {}),
       ...(approvedAt ? { approvedAt } : {}),
       ...(asString(raw.completedAt) ? { completedAt: asString(raw.completedAt) } : {}),
       ...(asString(raw.reopenedAt) ? { reopenedAt: asString(raw.reopenedAt) } : {}),
@@ -956,6 +1061,42 @@ export function patchEstimate(submission: Submission, options?: { sendNotificati
 
 export function deleteRemoteEstimates() {
   sendEstimate(estimatesCollectionUrl(), "DELETE", undefined, true);
+}
+
+/** Deletes one lead. Null from the request means the server did not confirm. */
+export async function deleteSubmission(id: string): Promise<boolean> {
+  const payload = await sendEstimate(estimateItemUrl(id), "DELETE", undefined, true);
+  if (payload == null) return false;
+  const current = getSubmissionsSnapshot();
+  if (current.some((item) => item.id === id)) persist(current.filter((item) => item.id !== id));
+  return true;
+}
+
+/** Sets booking.status to cancelled. The rest of the lead stays. */
+export async function cancelBooking(id: string, fallback?: Submission): Promise<Submission | null> {
+  const payload = await sendEstimate(
+    estimateItemUrl(id),
+    "PATCH",
+    { booking: { status: "cancelled" }, ownerId: activeOwnerId() },
+    true,
+  );
+  if (payload == null) return null;
+  const root = asRecord(payload);
+  const fromServer = fromDashboardEstimate(root?.estimate ?? payload);
+  const stamp = new Date().toISOString();
+  return replaceSubmission(id, fallback, (item) => {
+    if (fromServer && fromServer.id === id && fromServer.booking) {
+      return { ...item, ...fromServer, updatedAt: fromServer.updatedAt || stamp };
+    }
+    const current = item.booking;
+    return {
+      ...item,
+      booking: current
+        ? { ...current, status: "cancelled" }
+        : { token: "", status: "cancelled", date: "", notes: "", history: [] },
+      updatedAt: stamp,
+    };
+  });
 }
 
 /** Null means the request failed. An empty array is a real empty desk. */
@@ -1428,7 +1569,9 @@ export function completeSubmission(id: string, fallback?: Submission) {
   const updated = replaceSubmission(id, fallback, (item) => ({
     ...item,
     priorStatus:
-      item.status === "pending" || item.status === "approved" || item.status === "hold" ? item.status : item.priorStatus,
+      item.status === "pending" || item.status === "approved" || item.status === "hold" || item.status === "booked"
+        ? item.status
+        : item.priorStatus,
     status: "completed",
     completedAt: stamp,
     updatedAt: stamp,
@@ -1441,7 +1584,7 @@ export function reopenSubmission(id: string, fallback?: Submission) {
   const stamp = new Date().toISOString();
   const updated = replaceSubmission(id, fallback, (item) => {
     const prior = item.priorStatus;
-    const status = prior === "pending" || prior === "hold" || prior === "approved" ? prior : "approved";
+    const status = prior === "pending" || prior === "hold" || prior === "approved" || prior === "booked" ? prior : "approved";
     const next: Submission = { ...item, status, reopenedAt: stamp, updatedAt: stamp };
     delete next.completedAt;
     return next;
@@ -1464,7 +1607,9 @@ export function adoptRemoteStatus(id: string, status: string, fallback?: Submiss
     };
     if (local === "completed") {
       next.completedAt = item.completedAt || stamp;
-      if (item.status === "pending" || item.status === "approved" || item.status === "hold") next.priorStatus = item.status;
+      if (item.status === "pending" || item.status === "approved" || item.status === "hold" || item.status === "booked") {
+        next.priorStatus = item.status;
+      }
     } else {
       delete next.completedAt;
     }
