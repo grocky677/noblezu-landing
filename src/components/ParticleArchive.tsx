@@ -7,11 +7,11 @@ const PLINTH_X = 640;
 const PLINTH_Y = 472;
 
 const PARTS = [
-  { id: 0, num: "All", title: "All Parts", body: "Full furnace overview" },
-  { id: 1, num: "01", title: "Supply Plenum", body: "Top ductwork transition & airflow sizing" },
-  { id: 2, num: "02", title: "Burner Chamber", body: "Upper louvered door, ignition & sight glass" },
-  { id: 3, num: "03", title: "Blower Assembly", body: "Lower compartment & squirrel-cage fan motor" },
-  { id: 4, num: "04", title: "Return & Filter Rack", body: "Side return drop, gas line & cabinet footprint" },
+  { id: 0, num: "All", title: "All Parts", body: "Complete residential forced-air gas furnace" },
+  { id: 1, num: "01", title: "Supply Plenum & Flue Vent", body: "Top conditioned-air transition duct and exhaust/intake flue pipes" },
+  { id: 2, num: "02", title: "Heat Exchanger & Burner Assembly", body: "Upper combustion chamber, gas manifold valve, igniter, and primary heat exchanger" },
+  { id: 3, num: "03", title: "Blower Motor & Squirrel-Cage Wheel", body: "Lower circulation fan assembly and motor housing" },
+  { id: 4, num: "04", title: "Return Air Drop & Filter Cabinet", body: "Side cold-air return duct and media filter rack" },
 ] as const;
 
 const YAW_FOR = [0, 0.28, 0.02, 0.1, 0.52];
@@ -73,7 +73,9 @@ void main() {
   if (uMirror < 0.5) {
     vec2 dxy = view.xy - uPointerWorld.xy;
     float dist2 = dot(dxy, dxy);
-    float fall = exp(-dist2 / (2.0 * 0.42 * 0.42));
+    float kHover = 0.42;
+    float sigma = 0.42 * kHover;
+    float fall = exp(-dist2 / (2.0 * sigma * sigma));
     float speed = length(uPointerVel);
     float motion = smoothstep(0.03, 0.4, speed);
     float inf = fall * uPointerActive * motion;
@@ -81,22 +83,24 @@ void main() {
     vec2 tang = vec2(-uPointerVel.y, uPointerVel.x);
     float tangLen = length(tang);
     vec2 swirl = tangLen > 1e-4 ? tang / tangLen : vec2(0.0);
-    vec2 push = away * inf * 0.58 + swirl * inf * 0.78;
+    vec2 push = (away * 0.58 + swirl * 0.78) * inf * kHover;
     vec3 cn = curl(view * 3.1 + vec3(uTime * 0.22, 0.0, uTime * 0.09));
-    push += cn.xy * inf * 0.22;
+    push += cn.xy * inf * 0.22 * kHover;
     float ribbon = 0.0;
+    float wakeSigma = 0.28 * kHover;
     for (int i = 0; i < 8; i++) {
       vec2 wd = view.xy - uWake[i].xy;
-      float wf = exp(-dot(wd, wd) / (2.0 * 0.28 * 0.28)) * uWake[i].w;
+      float wf = exp(-dot(wd, wd) / (2.0 * wakeSigma * wakeSigma)) * uWake[i].w;
       vec2 wdir = dot(wd, wd) > 1e-6 ? normalize(wd) : away;
       vec2 wakeDir = length(uWake[i].xy) > 0.001 ? normalize(vec2(uPointerVel.x, uPointerVel.y) + wdir * 0.15) : swirl;
-      push += (wdir * 0.22 + wakeDir * 0.34) * wf * uPointerActive;
+      push += (wdir * 0.22 + wakeDir * 0.34) * wf * uPointerActive * kHover;
       ribbon += wf;
     }
     float plen = length(push);
-    if (plen > 0.55) push *= 0.55 / plen;
+    float cap = 0.55 * kHover;
+    if (plen > cap) push *= cap / plen;
     view.xy += push;
-    view.z += inf * 0.08;
+    view.z += inf * 0.08 * kHover;
     glow = clamp(inf * 4.2 + ribbon * 1.35, 0.0, 2.4);
   }
 
@@ -200,198 +204,197 @@ function rand(i: number) {
 function buildFurnace(count: number) {
   const data = new Float32Array(count * 4);
   const parts = new Float32Array(count);
-  const W = 0.4;
-  const ZF = 0.28;
-  const ZB = -0.22;
-  const H = 1.32;
-  const CH = 0.05;
-  const SEAM = 0.7;
+  const W = 0.38;
+  const ZF = 0.26;
+  const ZB = -0.2;
+  const H = 1.26;
+  const SEAM = 0.6;
 
   for (let i = 0; i < count; i += 1) {
     const a = rand(i + 4);
     const b = rand(i + 11);
     const c = rand(i + 29);
     const d = rand(i + 53);
+    const e = rand(i + 71);
     let x = 0;
     let y = 0;
     let z = 0;
-    let ao = 0.66;
+    let ao = 0.72;
     let part = 2;
 
-    if (a < 0.22) {
+    if (a < 0.2) {
       const edge = Math.floor(b * 8);
       if (edge < 4) {
         y = c * H;
-        const j = (d - 0.5) * CH * 1.4;
+        const j = (d - 0.5) * 0.04;
         const sx = edge % 2 === 0 ? -1 : 1;
         const sz = edge < 2 ? 1 : -1;
-        x = sx * (W - CH * 0.5) - sx * j * 0.45;
-        z = (sz > 0 ? ZF : ZB) - sz * CH * 0.5 + sz * j * 0.45;
+        x = sx * W + sx * j;
+        z = (sz > 0 ? ZF : ZB) + sz * j * 0.3;
         ao = 1;
-        part = y > H - 0.035 ? 1 : y < 0.04 ? 4 : y >= SEAM ? 2 : 3;
-      } else {
-        const around = b * 8 - edge;
-        const t = c;
-        y = edge === 4 ? SEAM : edge === 5 ? H : 0.02;
-        part = edge === 5 ? 1 : edge >= 6 ? 4 : 2;
-        ao = 0.98;
-        const side = Math.floor(t * 4);
-        const u = around;
+      } else if (edge === 4 || edge === 5) {
+        y = edge === 5 ? H : 0.018;
+        const side = Math.floor(c * 4);
         if (side === 0) {
-          x = (u - 0.5) * (W - CH) * 2;
+          x = (e - 0.5) * W * 2;
           z = ZF;
         } else if (side === 1) {
-          x = (u - 0.5) * (W - CH) * 2;
+          x = (e - 0.5) * W * 2;
           z = ZB;
         } else if (side === 2) {
           x = -W;
-          z = ZB + u * (ZF - ZB);
+          z = ZB + e * (ZF - ZB);
         } else {
           x = W;
-          z = ZB + u * (ZF - ZB);
+          z = ZB + e * (ZF - ZB);
         }
-        y += (d - 0.5) * 0.012;
-      }
-    } else if (a < 0.4) {
-      y = SEAM + 0.04 + b * (H - SEAM - 0.08);
-      x = (c - 0.5) * 0.62;
-      z = ZF + 0.012;
-      part = 2;
-      ao = 0.72;
-      const slat = Math.floor(b * 7);
-      const slatY = 0.8 + slat * 0.06;
-      if (d < 0.62) {
-        y = slatY + (c - 0.5) * 0.012;
-        x = (b - 0.5) * 0.52;
         ao = 0.96;
-      } else if (d < 0.78) {
-        const ang = b * Math.PI * 2;
-        const rad = 0.03 + c * 0.02;
-        x = 0.2 + Math.cos(ang) * rad;
-        y = 1.08 + Math.sin(ang) * rad;
-        z = ZF + 0.02;
-        ao = 1;
-      } else if (d < 0.9) {
-        x = -0.05 + b * 0.16;
-        y = 0.78;
-        z = ZF + 0.034;
-        ao = 0.9;
-      }
-    } else if (a < 0.58) {
-      part = 3;
-      y = 0.06 + b * (SEAM - 0.12);
-      x = (c - 0.5) * 0.64;
-      z = ZF + 0.004;
-      ao = 0.6;
-      const nearFrame = b < 0.08 || b > 0.92 || c < 0.08 || c > 0.92;
-      if (nearFrame) ao = 0.95;
-      if (d < 0.42) {
-        const ang = b * Math.PI * 2;
-        const rad = 0.05 + c * 0.12;
-        x = Math.cos(ang) * rad;
-        y = 0.36 + Math.sin(ang) * rad * 0.92;
-        z = ZF - 0.015;
-        ao = d < 0.12 ? 0.55 : 0.88;
-        if (Math.abs(Math.sin(ang * 3.0)) < 0.18) {
-          const blade = 0.02 + c * 0.13;
-          x = Math.cos(ang) * blade;
-          y = 0.36 + Math.sin(ang) * blade * 0.2;
-          ao = 0.8;
-        }
-      }
-    } else if (a < 0.78) {
-      part = 1;
-      const k = b;
-      y = H + k * 0.5;
-      const narrow = smoothstepish(k);
-      const halfX = 0.3 * (1.0 - narrow) + 0.1 * narrow;
-      const halfZ = 0.16 * (1.0 - narrow) + 0.055 * narrow;
-      const z0 = -0.08;
-      const face = Math.floor(c * 5);
-      ao = face === 4 ? 0.7 : 0.94;
-      if (face === 0) {
-        x = (d - 0.5) * halfX * 2;
-        z = z0 + halfZ;
-      } else if (face === 1) {
-        x = (d - 0.5) * halfX * 2;
-        z = z0 - halfZ;
-      } else if (face === 2) {
-        x = -halfX;
-        z = z0 + (d - 0.5) * halfZ * 2;
-      } else if (face === 3) {
-        x = halfX;
-        z = z0 + (d - 0.5) * halfZ * 2;
       } else {
-        x = (d - 0.5) * halfX * 1.4;
-        z = z0 + (c - 0.5) * halfZ;
-        y = H + 0.5;
+        y = SEAM;
+        const side = Math.floor(c * 4);
+        if (side === 0) {
+          x = (e - 0.5) * W * 2;
+          z = ZF;
+        } else if (side === 1) {
+          x = (e - 0.5) * W * 2;
+          z = ZB;
+        } else if (side === 2) {
+          x = -W;
+          z = ZB + e * (ZF - ZB);
+        } else {
+          x = W;
+          z = ZB + e * (ZF - ZB);
+        }
+        ao = 0.88;
       }
-      if (d > 0.72 && k > 0.15) {
-        const pipe = c > 0.5 ? 0.22 : 0.1;
-        const ang = b * Math.PI * 2;
-        const rad = c > 0.5 ? 0.028 : 0.04;
-        x = pipe + Math.cos(ang) * rad;
-        z = -0.16 + Math.sin(ang) * rad;
-        y = H + b * 0.52;
-        ao = 0.92;
+      part = y > H - 0.03 ? 1 : y >= SEAM ? 2 : 3;
+    } else if (a < 0.38) {
+      part = 1;
+      if (b < 0.7) {
+        const k = e;
+        y = H + k * 0.3;
+        const halfX = 0.3 - k * 0.035;
+        const halfZ = 0.15 - k * 0.02;
+        const zc = 0.02;
+        const face = Math.floor(c * 5);
+        ao = face === 4 ? 0.74 : 0.95;
+        if (face === 0) {
+          x = (d - 0.5) * halfX * 2;
+          z = zc + halfZ;
+        } else if (face === 1) {
+          x = (d - 0.5) * halfX * 2;
+          z = zc - halfZ;
+        } else if (face === 2) {
+          x = -halfX;
+          z = zc + (d - 0.5) * halfZ * 2;
+        } else if (face === 3) {
+          x = halfX;
+          z = zc + (d - 0.5) * halfZ * 2;
+        } else {
+          x = (d - 0.5) * halfX * 1.5;
+          z = zc + (c - 0.5) * halfZ * 0.4;
+          y = H + 0.3;
+        }
+      } else {
+        const intake = c > 0.5;
+        const ang = e * Math.PI * 2;
+        const rad = intake ? 0.022 : 0.036;
+        x = (intake ? 0.2 : 0.09) + Math.cos(ang) * rad;
+        z = -0.1 + Math.sin(ang) * rad;
+        y = H + 0.04 + d * 0.48;
+        ao = 0.98;
+      }
+    } else if (a < 0.62) {
+      part = 2;
+      if (b < 0.56) {
+        const cell = Math.floor(c * 4);
+        const t = e;
+        const bow = Math.sin(t * Math.PI) * 0.05;
+        x = -0.22 + cell * 0.15 + (c * 4 - cell - 0.5) * 0.025;
+        z = bow * (cell % 2 === 0 ? 1 : -1);
+        y = SEAM + 0.12 + t * (H - SEAM - 0.2);
+        ao = 0.84;
+      } else if (b < 0.78) {
+        const burner = Math.floor(c * 4);
+        if (d < 0.7) {
+          x = -0.2 + burner * 0.135;
+          y = SEAM + 0.055 + (e - 0.5) * 0.028;
+          z = -0.02 + d * 0.08;
+          ao = 0.96;
+        } else {
+          x = (e - 0.5) * 0.58;
+          y = SEAM + 0.04;
+          z = -0.075;
+          ao = 0.9;
+        }
+      } else if (b < 0.91) {
+        x = 0.24 + (c - 0.5) * 0.07;
+        y = SEAM + 0.015 + e * 0.09;
+        z = -0.08 + (d - 0.5) * 0.05;
+        ao = 0.93;
+      } else {
+        x = -0.14;
+        y = SEAM + 0.05 + e * 0.11;
+        z = 0.045;
+        ao = 1;
+      }
+    } else if (a < 0.82) {
+      part = 3;
+      if (b < 0.76) {
+        const blades = 18;
+        const blade = Math.floor(c * blades);
+        const ang = (blade / blades) * Math.PI * 2;
+        const rad = d < 0.72 ? 0.04 + e * 0.15 : 0.025 + c * 0.03;
+        x = Math.cos(ang) * rad;
+        y = 0.3 + Math.sin(ang) * rad * 0.9;
+        z = ZF - 0.05 + (d - 0.5) * 0.07;
+        ao = d < 0.12 ? 0.5 : 0.9;
+      } else {
+        const ang = c * Math.PI * 2;
+        x = 0.2 + Math.cos(ang) * 0.048;
+        y = 0.3 + Math.sin(ang) * 0.042;
+        z = 0.02 + (e - 0.5) * 0.12;
+        ao = 0.86;
+        if (d > 0.84) {
+          x = 0.255;
+          y = 0.3 + (c - 0.5) * 0.07;
+          z = 0.02 + (e - 0.5) * 0.05;
+          ao = 0.96;
+        }
       }
     } else {
       part = 4;
-      if (b < 0.46) {
-        x = -W - 0.02 - c * 0.26;
-        y = 0.14 + d * 0.66;
-        z = -0.04 + (b / 0.46) * 0.2 - 0.02;
-        ao = 0.78;
-        const onOuter = c > 0.82;
-        const inSlot = y > 0.28 && y < 0.58 && z > -0.01 && z < 0.12;
-        if (onOuter && inSlot) {
-          const edgeSlot = y < 0.32 || y > 0.54 || z < 0.01 || z > 0.09;
-          if (!edgeSlot) {
-            x = -W - 0.2;
-            z = 0.04;
-            ao = 0.35;
-          } else ao = 1;
-        }
-      } else if (b < 0.72) {
-        const ang = c * Math.PI * 2;
-        x = W + 0.09 + Math.cos(ang) * 0.02;
-        z = 0.02 + Math.sin(ang) * 0.02;
-        y = 0.16 + d * 0.46;
-        ao = 0.9;
-        if (d > 0.45 && d < 0.62) {
-          x = W + 0.09 + (c - 0.5) * 0.09;
-          y = 0.4;
-          z = 0.02;
-          ao = 1;
-        }
-      } else if (b < 0.88) {
-        const side = Math.floor(c * 4);
-        y = d * H;
-        part = y >= SEAM ? 2 : 3;
-        ao = 0.58;
-        if (side === 0) {
-          x = -W + CH * 0.2;
-          z = ZB + c * (ZF - ZB);
-        } else if (side === 1) {
-          x = W - CH * 0.2;
-          z = ZB + (1 - c) * (ZF - ZB);
-        } else if (side === 2) {
-          x = (c - 0.5) * W * 1.7;
-          z = ZB;
+      const xOuter = -W - 0.2;
+      const xInner = -W + 0.04;
+      const z0 = -0.05;
+      const z1 = 0.16;
+      if (b < 0.68) {
+        const face = Math.floor(c * 4);
+        ao = 0.82;
+        if (face === 0) {
+          x = xOuter;
+          y = 0.05 + e * 0.84;
+          z = z0 + d * (z1 - z0);
+        } else if (face === 1) {
+          x = xInner;
+          y = 0.05 + e * 0.84;
+          z = z0 + d * (z1 - z0);
+        } else if (face === 2) {
+          x = xInner + d * (xOuter - xInner);
+          y = 0.05 + e * 0.84;
+          z = z0;
         } else {
-          x = (d - 0.5) * (W - CH) * 2;
-          y = b * H;
-          z = ZF - 0.01;
-          part = y >= SEAM ? 2 : 3;
-          ao = 0.5;
+          x = xInner + d * (xOuter - xInner);
+          y = 0.05 + e * 0.84;
+          z = z1;
         }
+        if (y > 0.74) ao = 0.96;
       } else {
-        const ang = c * Math.PI * 2;
-        x = Math.cos(ang) * (W + 0.02);
-        z = -0.02 + Math.sin(ang) * 0.2;
-        y = 0.012 + d * 0.02;
-        ao = 0.84;
-        part = 4;
+        const pleat = Math.floor(c * 8);
+        x = xOuter + 0.01;
+        y = 0.18 + ((pleat + e) / 8) * 0.5;
+        z = z0 + 0.025 + d * (z1 - z0 - 0.05);
+        ao = pleat % 2 === 0 ? 1 : 0.58;
       }
     }
 
@@ -403,11 +406,6 @@ function buildFurnace(count: number) {
     parts[i] = part;
   }
   return { data, parts, count };
-}
-
-function smoothstepish(k: number) {
-  const t = Math.min(1, Math.max(0, (k - 0.22) / 0.78));
-  return t * t * (3 - 2 * t);
 }
 
 function buildCondenser(count: number) {

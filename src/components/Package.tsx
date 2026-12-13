@@ -11,17 +11,17 @@ const INCLUDED = [
   {
     n: "02",
     title: "AI Quoting Agent",
-    body: "Builds itemized estimates straight from the call, using your pricing, and holds them until you approve.",
+    body: "Builds free itemized estimates straight from the call, using your pricing, and holds them until you approve.",
   },
   {
     n: "03",
-    title: "Owner Dashboard",
-    body: "Review and approve estimates from your desk, with the calendar, calls, walkthroughs, and bookings.",
+    title: "AI Lead Messenger",
+    body: "Sends messages, quotes, and books appointments once the owner approves.",
   },
   {
     n: "04",
-    title: "AI Lead Messenger",
-    body: "Sends messages and books appointments once the owner approves.",
+    title: "Owner Dashboard",
+    body: "Review the calendar, today’s calls, video walkthroughs, and booked appointments, then approve the estimate.",
   },
 ] as const;
 
