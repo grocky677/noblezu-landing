@@ -815,6 +815,12 @@ export function MockCall({ onSeen }: Props) {
                 <p className="estimate-badge">Free Estimate</p>
                 <h3 id="quote-heading">{showTotal ? "Itemized pricing" : "Pricing the job"}</h3>
                 <p className="signals">Frosted suction line · Fan motor seized</p>
+                {showTotal ? (
+                  <p className="estimate-hero-total" data-testid="estimate-total">
+                    <span>Estimate</span>
+                    <strong>$485 – $620</strong>
+                  </p>
+                ) : null}
                 <ul className="quote-items">
                   {ITEMS.slice(0, itemCount).map(([name, price]) => (
                     <li key={name} className="quote-item">

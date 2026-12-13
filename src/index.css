@@ -4977,3 +4977,43 @@ h3,
 @media (prefers-reduced-motion: reduce) {
   .opening-call .call-housing .phone > .ft-sound-cue { animation: none; }
 }
+
+/* Home FaceTime call: the estimate total sits at the top of the quote card so it stays
+   readable over the video and above the cookie banner on phones. */
+.opening-call .call-housing .call-overlay .estimate-hero-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin: 0.45rem 0 0.2rem;
+  padding: 0.38rem 0.62rem;
+  border-radius: 0.7rem;
+  background: rgba(8, 9, 12, 0.62);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  color: #fff;
+  animation: rise 520ms var(--ease);
+}
+
+.opening-call .call-housing .call-overlay .estimate-hero-total span {
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.opening-call .call-housing .call-overlay .estimate-hero-total strong {
+  font-family: var(--serif);
+  font-size: 1.45rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .opening-call .call-housing .call-overlay .estimate-hero-total { animation: none; }
+}
