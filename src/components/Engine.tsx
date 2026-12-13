@@ -74,7 +74,7 @@ export function Engine() {
   return (
     <section className="band band-dark engine" id="engine" aria-labelledby="engine-heading" data-testid="engine">
       <div className="wrap">
-        <p className="eyebrow eyebrow-light">04 / The engine</p>
+        <p className="eyebrow eyebrow-light">03 / The engine</p>
         <PopHeading
           id="engine-heading"
           lines={[

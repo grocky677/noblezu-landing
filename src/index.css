@@ -2195,6 +2195,24 @@ mark {
     position: relative;
     top: auto;
   }
+
+  .opening-hero,
+  .chapter-sheet {
+    transform: none !important;
+    opacity: 1 !important;
+    clip-path: none !important;
+    filter: none !important;
+  }
+
+  .chapter-sheet {
+    border-radius: 0 !important;
+    border-top-color: transparent !important;
+  }
+
+  .live-dot,
+  .avatar-ring {
+    animation: none !important;
+  }
 }
 
 body::before {
@@ -2414,8 +2432,6 @@ h3,
 }
 
 .showcase-section {
-  box-sizing: border-box;
-  min-height: 100svh;
   padding: 6.5rem 0 3.6rem;
 }
 
@@ -2736,21 +2752,11 @@ h3,
 
 .phone {
   position: relative;
-  width: min(100%, 420px);
-  margin-inline: auto;
-  padding: 0.62rem;
-  overflow: visible;
+  overflow: hidden;
+  background: #16181d;
   color: #fff;
-  border-radius: 2.35rem;
-  border: 1px solid rgba(255, 255, 255, 0.42);
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0) 32%, rgba(0, 0, 0, 0.2)),
-    repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.28) 0 1px, rgba(72, 76, 84, 0.16) 1px 3px),
-    linear-gradient(155deg, #f5f7f8 0%, #b4bac4 26%, #8b919b 48%, #e4e7ec 64%, #9aa1ab 84%, #dfe3e8 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.9),
-    inset 0 -1px 0 rgba(28, 30, 34, 0.38),
-    0 28px 60px rgba(0, 0, 0, 0.48);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.5);
 }
 
 .phone-feed {
@@ -2770,31 +2776,14 @@ h3,
   pointer-events: none;
 }
 
-.phone-screen {
-  position: relative;
-  height: min(68svh, 640px);
-  min-height: 500px;
-  overflow: hidden;
-  border-radius: 1.78rem;
-  background: #101114;
-  box-shadow:
-    inset 0 0 0 1px rgba(0, 0, 0, 0.55),
-    inset 0 0 0 2px rgba(255, 255, 255, 0.06);
-  container-type: size;
-  --call-head: 4.15rem;
-  --call-dock: 4.85rem;
-}
-
-.phone-screen > .reticle {
+.phone > .reticle {
   z-index: 2;
-  inset: 12px;
+  inset: 14px;
 }
 
-.phone-screen > .call-head,
-.phone-screen > .call-overlay,
-.phone-screen > .call-dock {
-  position: absolute;
-  z-index: 4;
+.phone > :not(.phone-feed):not(.phone-scrim):not(.reticle) {
+  position: relative;
+  z-index: 3;
 }
 
 .archive {
@@ -2976,25 +2965,141 @@ h3,
 }
 
 .hero-display .pop-line,
-.hero-display .pop-word {
+.hero-display .pop-word,
+.hero-display .hero-line {
   font-family: var(--sans);
   font-style: normal;
   font-weight: 800;
   letter-spacing: -0.04em;
+  opacity: 1;
+  transform: none;
+  filter: none;
 }
 
-.hero-display .pop-line {
+.hero-display .pop-line,
+.hero-display .hero-line {
   display: block;
   white-space: normal;
   text-wrap: balance;
 }
 
-.hero-display .pop-line:first-child {
+.hero-display .pop-line:first-child,
+.hero-display .hero-line:first-child {
   color: #ffffff;
 }
 
-.hero-display .pop-line:last-child {
-  color: rgba(255, 255, 255, 0.78);
+.hero-display .pop-line:last-child,
+.hero-display .hero-line:last-child {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.hero-call {
+  padding: 5.35rem 0 2rem;
+}
+
+.hero-call-inner,
+.hero-call-copy,
+.hero-call-player {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-call-copy {
+  max-width: 68rem;
+}
+
+.hero-call .eyebrow,
+.hero-call .hero-display,
+.hero-call .hero-lede {
+  opacity: 1;
+  filter: none;
+  transform: none;
+  animation: none;
+}
+
+.hero-call-player {
+  margin-top: 0.85rem;
+}
+
+.hero-call .phone {
+  display: flex;
+  flex-direction: column;
+  min-height: min(22.5rem, 46vh);
+  border-radius: 1.5rem;
+}
+
+.hero-call .transcript {
+  flex: 1 1 auto;
+  min-height: 4.4rem;
+  max-height: 8.5rem;
+  overflow: auto;
+}
+
+.hero-call .call-controls {
+  margin-top: auto;
+}
+
+.hero-call [data-testid="call-play"] {
+  background: #ffffff;
+  color: #101113;
+  border-color: #ffffff;
+  font-weight: 800;
+}
+
+@media (max-width: 799px) {
+  .hero-call {
+    padding: 4.65rem 0 1.2rem;
+  }
+
+  .hero-display {
+    font-size: clamp(34px, 8.6vw, 44px);
+  }
+
+  .hero-call .hero-lede {
+    margin-top: 0.65rem;
+    font-size: 0.98rem;
+    line-height: 1.42;
+  }
+
+  .hero-call .phone {
+    min-height: 0;
+    padding: 0.7rem 0.75rem 0.65rem;
+  }
+
+  .hero-call .call-identity {
+    gap: 0.3rem;
+    margin-top: 0.4rem;
+  }
+
+  .hero-call .avatar {
+    width: 3rem;
+    height: 3rem;
+    font-size: 1.1rem;
+  }
+
+  .hero-call .transcript {
+    min-height: 0;
+    max-height: 6.8rem;
+    margin-top: 0.5rem;
+  }
+
+  .hero-call .call-controls {
+    flex-wrap: nowrap;
+    gap: 0.35rem;
+    margin-top: 0.45rem;
+    padding-top: 0.55rem;
+  }
+
+  .hero-call .call-controls button {
+    padding: 0.35rem 0.6rem;
+    font-size: 0.74rem;
+  }
+
+  .hero-call .call-controls button.call-step {
+    width: 2.4rem;
+    flex: none;
+    padding: 0;
+  }
 }
 
 .hero-lede {
@@ -3649,115 +3754,669 @@ h3,
   color: #ffffff;
 }
 
-.phone-screen > .call-head {
-  top: 0.7rem;
-  left: 0.75rem;
-  right: 0.75rem;
-  gap: 0.65rem;
-  min-height: 0;
+.chapter-transition {
+  position: relative;
+  background: #101113;
 }
 
-.phone .call-id {
+.opening-hero.showcase-section {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 0.28rem;
+  height: 100svh;
+  min-height: 100svh;
+  max-height: 100svh;
+  padding: 5.35rem 0 1.15rem;
+  overflow: hidden;
+  box-sizing: border-box;
+  transform-origin: 50% 30%;
+}
+
+.opening-hero .wrap {
+  width: min(1240px, 100%);
+}
+
+.opening-layout {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  grid-template-columns: minmax(0, 0.84fr) minmax(280px, 1.16fr);
+  grid-template-areas: "copy call";
+  column-gap: clamp(1.2rem, 2.6vw, 2.4rem);
+  align-items: center;
+}
+
+.opening-copy {
+  grid-area: copy;
   min-width: 0;
 }
 
-.phone .avatar {
-  width: 2.45rem;
-  height: 2.45rem;
-  flex: 0 0 auto;
-  font-size: 1rem;
-  background: rgba(16, 17, 19, 0.45);
-  backdrop-filter: blur(10px);
+.opening-intro {
+  min-width: 0;
 }
 
-.phone .call-name {
-  font-size: 0.92rem;
-}
-
-.phone-screen > .call-dock {
-  left: 0.6rem;
-  right: 0.6rem;
-  bottom: 0.6rem;
-  z-index: 5;
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0.28rem;
-  margin: 0;
-  padding: 0.32rem;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  border-radius: 999px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(16, 17, 19, 0.42));
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.34),
-    0 10px 28px rgba(0, 0, 0, 0.28);
-  backdrop-filter: blur(18px) saturate(1.35);
-}
-
-.phone .call-dock button,
-.phone .call-controls button.call-step {
-  min-height: 40px;
-  padding: 0.3rem 0.62rem;
-  font-size: 0.72rem;
-  white-space: nowrap;
-}
-
-.phone .call-controls button.call-step {
-  width: 2.35rem;
-  padding: 0;
-}
-
-.phone-screen > .call-overlay {
-  left: 0.7rem;
-  right: 0.7rem;
-  top: var(--call-head);
-  bottom: var(--call-dock);
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
+.opening-call {
+  grid-area: call;
+  align-self: stretch;
+  position: relative;
+  min-width: 0;
   min-height: 0;
+  height: 100%;
+}
+
+.opening-cta {
+  margin-top: 1rem;
+}
+
+.opening-steps {
+  margin-top: 1.15rem;
+  max-width: 34rem;
+}
+
+.opening-call::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  left: 8%;
+  right: 8%;
+  top: 10%;
+  bottom: 6%;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.075), transparent 68%);
+  filter: blur(8px);
   pointer-events: none;
 }
 
-.call-caption,
-.phone .stage {
-  pointer-events: auto;
+.opening-call .live-call {
+  position: relative;
+  z-index: 1;
+  height: 100%;
+  overflow: hidden;
 }
 
-.call-caption {
+.opening-call .call-housing {
+  height: 100%;
+}
+
+.chapter-sequence {
+  position: relative;
+  z-index: 2;
+  height: 100vh;
+  height: 100svh;
+  background: #101113;
+}
+
+.chapter-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
+  overflow: hidden;
+  background: #101113;
+}
+
+.chapter-sheet {
+  --chapter-enter: 0;
+  height: 100%;
+  transform-origin: 50% 100%;
+  transform: translate3d(0, calc((1 - var(--chapter-enter)) * 10%), 0) scale(calc(0.92 + var(--chapter-enter) * 0.08));
+  opacity: calc(0.88 + var(--chapter-enter) * 0.12);
+  border-radius: calc((1 - var(--chapter-enter)) * 40px) calc((1 - var(--chapter-enter)) * 40px) 0 0;
+  clip-path: inset(0 round calc((1 - var(--chapter-enter)) * 40px) calc((1 - var(--chapter-enter)) * 40px) 0 0);
+  border-top: 1px solid rgba(255, 255, 255, calc((1 - var(--chapter-enter)) * 0.34));
+  box-shadow: 0 calc((1 - var(--chapter-enter)) * -28px) 70px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+  will-change: transform, opacity, clip-path;
+}
+
+.chapter-sheet.is-settled {
+  transform: none;
+  opacity: 1;
+  clip-path: none;
+  border-radius: 0;
+  border-top-color: transparent;
+  box-shadow: none;
+}
+
+.chapter-sheet .archive {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+
+.call-housing {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 11px;
+  border-radius: 2.35rem;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.08) 8%, rgba(255, 255, 255, 0) 16%),
+    linear-gradient(180deg, #4e535b 0%, #2c3036 7%, #15171b 24%, #0c0d10 72%, #1c1f24 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.85),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05),
+    0 28px 54px rgba(0, 0, 0, 0.48),
+    0 64px 110px rgba(0, 0, 0, 0.32),
+    0 0 72px rgba(255, 255, 255, 0.04);
+}
+
+.call-housing::before {
+  content: "";
+  position: absolute;
+  z-index: 3;
+  left: 18px;
+  right: 18px;
+  top: 1px;
+  height: 1px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), transparent);
+  pointer-events: none;
+}
+
+.call-housing-glow {
+  position: absolute;
+  z-index: 0;
+  left: 10%;
+  right: 10%;
+  bottom: 12px;
+  height: 22%;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.08), transparent 70%);
+  filter: blur(10px);
+  pointer-events: none;
+}
+
+.call-housing .phone {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  width: 100%;
+  padding: 0.85rem 0.9rem 0.75rem;
+  border-radius: 1.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0c0d10;
+  box-shadow:
+    inset 0 0 0 1px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.call-housing .call-head {
+  gap: 0.55rem;
+  min-height: 0;
+  flex: 0 0 auto;
+}
+
+.call-housing .ft-badge {
+  flex-wrap: nowrap;
+  gap: 0.4rem;
+  max-width: calc(100% - 5.2rem);
+  margin: 0;
+  padding: 0.38rem 0.72rem 0.38rem 0.48rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(16, 17, 19, 0.42);
+  color: #f7f7f5;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(16px) saturate(1.3);
+  -webkit-backdrop-filter: blur(16px) saturate(1.3);
+}
+
+.live-dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #f4f1ea;
+  box-shadow: 0 0 0 0 rgba(244, 241, 234, 0.45);
+  animation: live-pulse 1.8s ease-out infinite;
+}
+
+.ft-live {
+  font-family: var(--mono);
+  font-size: 0.6rem;
+  font-weight: 560;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.ft-sep {
+  width: 1px;
+  height: 0.68rem;
+  flex: 0 0 auto;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.call-housing .ft-icon {
+  flex: 0 0 auto;
+}
+
+.ft-name {
+  font-size: 0.74rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.call-housing .call-timer {
+  flex: 0 0 auto;
+  margin: 0 0 0 auto;
+  padding: 0.38rem 0.68rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(16, 17, 19, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+}
+
+.call-housing .call-identity {
+  flex: 0 0 auto;
+  gap: 0.45rem;
+  margin-top: 0.85rem;
+}
+
+.call-housing .avatar {
+  width: 4.7rem;
+  height: 4.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  background: radial-gradient(circle at 50% 28%, rgba(255, 255, 255, 0.18), rgba(16, 17, 19, 0.18) 64%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.38),
+    0 12px 28px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.call-housing .avatar::after {
+  inset: -7px;
+  border-color: rgba(255, 255, 255, 0.2);
+  animation: none;
+}
+
+.call-housing .avatar.is-speaking::after {
+  border-color: rgba(255, 255, 255, 0.2);
+  animation: none;
+}
+
+.avatar-ring {
+  position: absolute;
+  inset: -7px;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.call-housing .avatar.is-speaking .avatar-ring {
+  animation: avatar-wave 1.8s ease-out infinite;
+}
+
+.call-housing .avatar.is-speaking .avatar-ring:nth-child(2) {
+  animation-delay: 0.4s;
+}
+
+.call-housing .avatar.is-speaking .avatar-ring:nth-child(3) {
+  animation-delay: 0.8s;
+}
+
+.avatar-core {
+  position: relative;
+  z-index: 1;
+}
+
+.call-housing .call-name {
+  font-family: var(--sans);
+  font-size: 0.92rem;
+  font-weight: 620;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.transcript-tray {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-self: flex-start;
+  width: fit-content;
+  max-width: min(100%, 26rem);
+  height: auto;
+  max-height: 28%;
+  margin-top: auto;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 1.05rem;
+  background: rgba(16, 17, 19, 0.46);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 12px 28px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(18px) saturate(1.3);
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+}
+
+.call-housing .transcript {
+  gap: 0.45rem;
+  height: auto;
+  min-height: 0;
+  max-height: 7.6rem;
+  margin-top: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+}
+
+.call-housing .transcript::-webkit-scrollbar {
+  width: 4px;
+}
+
+.call-housing .transcript::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.call-housing .bubble {
+  width: auto;
+  max-width: 24rem;
+  padding: 0.55rem 0.75rem 0.62rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 1rem;
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.call-housing .bubble.is-customer {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.call-housing .bubble-role {
+  color: rgba(255, 255, 255, 0.58);
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 560;
+  letter-spacing: 0.16em;
+}
+
+.call-housing .bubble-text {
+  margin-top: 0.32rem;
+  font-family: var(--editorial);
+  font-size: 0.98rem;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  line-height: 1.45;
+}
+
+.call-housing .call-controls {
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.4rem;
+  width: min(100%, 36rem);
+  margin: 0.7rem auto 0;
+  padding: 0.38rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(16, 17, 19, 0.46);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 14px 30px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(18px) saturate(1.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.35);
+}
+
+.call-controls-main,
+.call-housing .call-steps {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.call-controls-main {
+  flex: 1 1 auto;
+}
+
+.call-housing .call-steps {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+.call-housing .call-controls button {
+  min-height: 40px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: #f7f7f5;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.call-housing .call-controls button[data-testid="call-play"] {
+  background: rgba(255, 255, 255, 0.94);
+  color: #101113;
+}
+
+.call-housing .call-controls button.call-step {
+  width: 2.4rem;
+  min-height: 2.4rem;
+  padding: 0;
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.95rem;
+}
+
+.call-housing .call-controls button:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.call-housing .call-controls button[data-testid="call-play"]:hover {
+  background: #ffffff;
+  border-color: transparent;
+  color: #101113;
+}
+
+.call-housing .call-controls button:disabled,
+.call-housing .call-controls button:disabled:hover {
+  opacity: 0.38;
+  border-color: transparent;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.8);
+  cursor: default;
+}
+
+@keyframes live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(244, 241, 234, 0.5); }
+  70% { box-shadow: 0 0 0 7px rgba(244, 241, 234, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(244, 241, 234, 0); }
+}
+
+@keyframes avatar-wave {
+  0% { transform: scale(0.94); opacity: 0.5; }
+  100% { transform: scale(1.38); opacity: 0; }
+}
+
+@media (max-width: 959px) {
+  .opening-hero.showcase-section {
+    padding: 4.15rem 0 0.75rem;
+  }
+
+  .opening-layout {
+    display: flex;
+    flex-direction: column;
+    row-gap: 0.65rem;
+    align-items: stretch;
+  }
+
+  .opening-copy {
+    flex: 0 0 auto;
+  }
+
+  .opening-call {
+    flex: 1 1 auto;
+    order: 2;
+    height: auto;
+  }
+
+  .opening-intro .hero-display {
+    font-size: clamp(30px, 8.2vw, 40px);
+  }
+
+  .opening-intro .hero-lede {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-top: 0.4rem;
+    font-size: 0.92rem;
+    line-height: 1.35;
+  }
+
+  .opening-cta {
+    min-height: 40px;
+    margin-top: 0.55rem;
+    padding: 0.45rem 0.85rem;
+  }
+
+  .opening-steps {
+    display: none;
+  }
+
+  .opening-call .call-housing {
+    height: 100%;
+  }
+
+  .chapter-sheet {
+    border-radius: calc((1 - var(--chapter-enter)) * 24px) calc((1 - var(--chapter-enter)) * 24px) 0 0;
+    clip-path: inset(0 round calc((1 - var(--chapter-enter)) * 24px) calc((1 - var(--chapter-enter)) * 24px) 0 0);
+  }
+
+  .call-housing {
+    padding: 8px;
+    border-radius: 1.85rem;
+  }
+
+  .call-housing .phone {
+    border-radius: 1.4rem;
+    padding: 0.7rem 0.65rem 0.6rem;
+  }
+
+  .ft-live {
+    letter-spacing: 0.05em;
+    font-size: 0.5rem;
+  }
+
+  .ft-name {
+    font-size: 0.66rem;
+  }
+
+  .call-housing .call-timer {
+    padding: 0.32rem 0.48rem;
+    font-size: 0.64rem;
+    letter-spacing: 0.08em;
+  }
+
+  .call-housing .call-controls {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+    border-radius: 1.25rem;
+    margin-top: 0.55rem;
+  }
+
+  .call-controls-main {
+    flex-wrap: wrap;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .call-housing .call-steps {
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
+  }
+
+  .call-housing .call-controls button {
+    min-height: 38px;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.72rem;
+  }
+}
+
+@media (max-width: 959px) {
+  body.has-consent-banner .opening-hero.showcase-section {
+    padding-bottom: 11.25rem;
+  }
+}
+
+@media (min-width: 960px) {
+  body.has-consent-banner .opening-hero.showcase-section {
+    padding-bottom: 8.75rem;
+  }
+}
+
+.call-housing .call-overlay {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  margin-top: 0.35rem;
+}
+
+.call-housing .phone[data-call-card="estimate"] .call-identity,
+.call-housing .phone[data-call-card="approval"] .call-identity,
+.call-housing .phone[data-call-card="booking"] .call-identity {
+  display: none;
+}
+
+.call-housing .call-caption {
   align-self: center;
   width: max-content;
   max-width: 100%;
   margin: 0;
   padding: 0.48rem 0.85rem;
-  border: 1px solid rgba(255, 255, 255, 0.32);
+  border: 1px solid rgba(255, 255, 255, 0.28);
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(244, 246, 248, 0.24), rgba(16, 17, 19, 0.46));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  background: linear-gradient(180deg, rgba(244, 246, 248, 0.22), rgba(16, 17, 19, 0.5));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
   color: #fff;
   font-size: 0.84rem;
   line-height: 1.35;
   text-align: center;
   backdrop-filter: blur(16px) saturate(1.35);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
 }
 
-.call-caption span {
+.call-housing .call-caption span {
   display: block;
   margin-bottom: 0.12rem;
   color: rgba(255, 255, 255, 0.72);
-  font-size: 0.64rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
 }
 
-.phone .stage {
+.call-housing .call-overlay .stage {
   flex: 0 1 auto;
   min-height: 0;
   max-height: 100%;
@@ -3767,106 +4426,110 @@ h3,
   scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
   border: 1px solid rgba(255, 255, 255, 0.32);
   border-radius: 1.15rem;
-  padding: 0.85rem 0.9rem 0.9rem;
+  padding: 0.8rem 0.9rem 0.85rem;
   color: #fff;
-  background: linear-gradient(180deg, rgba(244, 246, 248, 0.26), rgba(14, 15, 18, 0.62));
+  background: linear-gradient(180deg, rgba(244, 246, 248, 0.26), rgba(14, 15, 18, 0.66));
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.4),
     0 16px 36px rgba(0, 0, 0, 0.32);
   backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
   animation: rise 520ms var(--ease);
 }
 
-.phone .stage::before {
+.call-housing .call-overlay .stage::before {
   display: none;
 }
 
-.phone .stage-kicker {
+.call-housing .call-overlay .stage-kicker {
   color: rgba(255, 255, 255, 0.74);
 }
 
-.phone .stage h3 {
-  font-size: 1.22rem;
+.call-housing .call-overlay .stage h3 {
+  margin-top: 0.28rem;
+  font-size: 1.18rem;
   line-height: 1.15;
   color: #fff;
 }
 
-.phone .signals,
-.phone .stage-status,
-.phone .message,
-.phone .estimate-name,
-.phone .booking-link {
+.call-housing .call-overlay .signals,
+.call-housing .call-overlay .stage-status,
+.call-housing .call-overlay .message,
+.call-housing .call-overlay .estimate-name,
+.call-housing .call-overlay .booking-link {
   color: rgba(255, 255, 255, 0.88);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   line-height: 1.4;
 }
 
-.phone .estimate-badge {
+.call-housing .estimate-badge {
   display: inline-flex;
   width: max-content;
-  margin: 0.45rem 0 0;
-  padding: 0.2rem 0.5rem;
+  margin: 0.4rem 0 0;
+  padding: 0.18rem 0.48rem;
   border: 1px solid rgba(255, 255, 255, 0.38);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.14);
   color: #fff;
-  font-size: 0.66rem;
+  font-size: 0.64rem;
   font-weight: 750;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
 
-.phone .quote-items {
+.call-housing .call-overlay .quote-items {
   gap: 0;
-  margin-top: 0.7rem;
+  margin-top: 0.55rem;
 }
 
-.phone .quote-item {
-  padding: 0.32rem 0;
+.call-housing .call-overlay .quote-item {
+  padding: 0.28rem 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.14);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
 }
 
-.phone .quote-item span:last-child {
+.call-housing .call-overlay .quote-item span:last-child {
   white-space: nowrap;
   font-weight: 650;
 }
 
-.phone .estimate {
-  margin-top: 0.65rem;
-  padding-top: 0.6rem;
+.call-housing .call-overlay .estimate {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
   border-top: 0;
 }
 
-.phone .estimate-price,
-.phone .estimate-price-sm {
+.call-housing .call-overlay .estimate-price,
+.call-housing .call-overlay .estimate-price-sm {
   color: #fff;
-  font-size: 1.65rem;
+  font-size: 1.55rem;
 }
 
-.phone .estimate-price-sm {
-  margin-top: 0.15rem;
-  font-size: 1.45rem;
+.call-housing .call-overlay .estimate-price-sm {
+  margin-top: 0.12rem;
+  font-size: 1.35rem;
 }
 
-.phone .approve {
+.call-housing .call-overlay .approve {
   background: #fff;
   color: #101113;
 }
 
-.phone .approved {
+.call-housing .call-overlay .approved,
+.call-housing .call-overlay .receipt,
+.call-housing .call-overlay .receipt.is-in {
   color: #fff;
 }
 
-.phone .approve-meter {
+.call-housing .approve-meter {
   height: 3px;
-  margin-top: 0.7rem;
+  margin-top: 0.65rem;
   overflow: hidden;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.16);
 }
 
-.phone .approve-meter span {
+.call-housing .approve-meter span {
   display: block;
   width: 42%;
   height: 100%;
@@ -3874,17 +4537,12 @@ h3,
   animation: approve-scan 1.35s ease-in-out infinite;
 }
 
-.phone .booking-link {
-  margin-top: 0.55rem;
+.call-housing .booking-link {
+  margin-top: 0.45rem;
   font-weight: 650;
 }
 
-.phone .receipt,
-.phone .receipt.is-in {
-  color: rgba(255, 255, 255, 0.82);
-}
-
-.phone .stage.is-live {
+.call-housing .call-overlay .stage.is-live {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.5),
     0 0 0 1px rgba(255, 255, 255, 0.28),
@@ -3894,28 +4552,4 @@ h3,
 @keyframes approve-scan {
   0% { transform: translateX(-130%); }
   100% { transform: translateX(280%); }
-}
-
-@media (max-width: 420px) {
-  .phone-screen {
-    --call-head: 4rem;
-    --call-dock: 4.7rem;
-    min-height: 468px;
-    height: min(62svh, 560px);
-  }
-
-  .phone .call-dock button,
-  .phone .call-controls button.call-step {
-    padding-inline: 0.48rem;
-    font-size: 0.68rem;
-  }
-
-  .phone .stage h3 {
-    font-size: 1.08rem;
-  }
-
-  .phone .estimate-price,
-  .phone .estimate-price-sm {
-    font-size: 1.4rem;
-  }
 }

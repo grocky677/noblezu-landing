@@ -235,6 +235,12 @@ export function MockCall({ onSeen }: Props) {
   const [forced, setForced] = useState(false);
   const [pulsing, setPulsing] = useState(false);
 
+  useEffect(() => {
+    const tray = phoneRef.current?.querySelector<HTMLElement>(".transcript");
+    if (!tray) return;
+    tray.scrollTop = tray.scrollHeight;
+  }, [stepIndex]);
+
   const reveal = (index: number) => {
     stepRef.current = index;
     setStepIndex(index);
@@ -261,7 +267,7 @@ export function MockCall({ onSeen }: Props) {
         await delay(40);
         continue;
       }
-      const node = pipelineRef.current ?? phoneRef.current;
+      const node = phoneRef.current ?? pipelineRef.current;
       if (node) {
         const rect = node.getBoundingClientRect();
         if (rect.bottom > 72 && rect.top < window.innerHeight - 72) return true;
@@ -638,7 +644,7 @@ export function MockCall({ onSeen }: Props) {
   const showApproved = forced || stepIndex >= APPROVED;
   const showMessenger = stepIndex >= MESSENGER;
   const showDelivered = stepIndex >= DELIVERED;
-  const playLabel = phase === "playing" ? "Pause" : "Play";
+  const playLabel = phase === "playing" ? "Pause" : "Play Sample Call";
   const cursor = lineCursor(stepIndex);
   const canBack = cursor > 0;
   const canForward = cursor <= LAST_LINE;
@@ -650,39 +656,59 @@ export function MockCall({ onSeen }: Props) {
       <h2 id="live-call-heading" className="sr-only">
         Live FaceTime AI visual intake call
       </h2>
-      <div className="phone" ref={phoneRef} data-testid="phone">
-        <div className="phone-screen" ref={pipelineRef} data-testid="pipeline" data-call-card={card}>
+      <div className="call-housing">
+        <div className="call-housing-glow" aria-hidden="true" />
+        <div className="phone" ref={phoneRef} data-testid="phone" data-call-card={card}>
           <img className="phone-feed" src="/assets/frozen-ac-condenser.jpg" alt="" />
           <div className="phone-scrim" aria-hidden="true" />
           <div className="reticle" aria-hidden="true" />
           <div className="call-head">
-            <div className={speaking ? "avatar is-speaking" : "avatar"} data-testid="call-avatar" data-speaking={speaking}>
-              <span>J</span>
-            </div>
-            <div className="call-id">
-              <p className="ft-badge" data-testid="facetime-badge">
-                <FaceTimeIcon />
-                FaceTime
-              </p>
-              <p className="call-name">Jet AI</p>
-            </div>
+            <p className="ft-badge" data-testid="facetime-badge">
+              <span className="live-dot" aria-hidden="true" />
+              <span className="ft-live">Live visual intake</span>
+              <span className="ft-sep" aria-hidden="true" />
+              <FaceTimeIcon />
+              <span className="ft-name">FaceTime</span>
+            </p>
             <p className="call-timer" data-testid="call-timer">
               {formatClock(seconds)}
             </p>
           </div>
-          <div className="call-transcript sr-only" aria-live="polite" data-testid="call-transcript">
-            {lines.map((line) => (
-              <div
-                key={line.id}
-                className={line.who === "agent" ? "bubble is-agent" : "bubble is-customer"}
-                data-testid={`call-line-${line.id}`}
-              >
-                <p className="bubble-role">{line.who === "agent" ? "Jet AI" : "Customer"}</p>
-                <p className="bubble-text">{line.text}</p>
-              </div>
-            ))}
+          <div className="call-identity">
+            <div className={speaking ? "avatar is-speaking" : "avatar"} data-testid="call-avatar" data-speaking={speaking}>
+              <span className="avatar-ring" />
+              <span className="avatar-ring" />
+              <span className="avatar-ring" />
+              <span className="avatar-core">J</span>
+            </div>
+            <p className="call-name">Jet AI</p>
           </div>
-          <div className="call-overlay">
+          <div className="call-transcript sr-only" aria-live="polite" data-testid="call-transcript">
+            {lines.length === 0 ? (
+              <div className="bubble is-agent transcript-standby">
+                <p className="bubble-role">Jet AI</p>
+                <p className="bubble-text">Press play for the sample intake.</p>
+              </div>
+            ) : (
+              lines.map((line) => (
+                <div
+                  key={line.id}
+                  className={line.who === "agent" ? "bubble is-agent" : "bubble is-customer"}
+                  data-testid={`call-line-${line.id}`}
+                >
+                  <p className="bubble-role">{line.who === "agent" ? "Jet AI" : "Customer"}</p>
+                  <p className="bubble-text">{line.text}</p>
+                </div>
+              ))
+            )}
+          </div>
+          <div className="call-overlay" ref={pipelineRef} data-testid="pipeline">
+            {card === "idle" ? (
+              <p className="call-caption" data-testid="call-caption">
+                <span>Jet AI</span>
+                Press play for the sample intake.
+              </p>
+            ) : null}
             {card === "caption" && caption ? (
               <p className="call-caption" data-testid="call-caption">
                 <span>{caption.who === "agent" ? "Jet AI" : "Customer"}</span>
@@ -757,25 +783,27 @@ export function MockCall({ onSeen }: Props) {
               </article>
             ) : null}
           </div>
-          <div className="call-controls call-dock">
-            <button type="button" data-testid="call-play" aria-label={phase === "playing" ? "Pause" : "Play live call"} onClick={onPlay}>
-              {playLabel}
-            </button>
-            <button
-              type="button"
-              data-testid="call-voice"
-              aria-pressed={voiceOn}
-              aria-label={voiceOn ? "Mute" : "Listen with voice"}
-              onClick={onVoice}
-            >
-              {voiceOn ? "Mute" : "Voice"}
-            </button>
-            <button type="button" data-testid="call-replay" onClick={onReplay}>
-              Replay
-            </button>
-            <button type="button" className="sr-only" data-testid="replay-process" tabIndex={-1} onClick={onReplay}>
-              Replay full process
-            </button>
+          <div className="call-controls">
+            <div className="call-controls-main">
+              <button type="button" data-testid="call-play" onClick={onPlay}>
+                {playLabel}
+              </button>
+              <button
+                type="button"
+                data-testid="call-voice"
+                aria-pressed={voiceOn}
+                aria-label={voiceOn ? "Mute" : "Listen with voice"}
+                onClick={onVoice}
+              >
+                {voiceOn ? "Mute" : "Voice on"}
+              </button>
+              <button type="button" data-testid="call-replay" onClick={onReplay}>
+                Replay
+              </button>
+              <button type="button" className="sr-only" data-testid="replay-process" tabIndex={-1} onClick={onReplay}>
+                Replay full process
+              </button>
+            </div>
             <div className="call-steps">
               <button
                 type="button"
