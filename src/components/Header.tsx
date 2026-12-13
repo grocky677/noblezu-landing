@@ -37,7 +37,7 @@ export function Header() {
     <div className={scrolled ? "nav-shell is-scrolled" : "nav-shell"}>
       <div className="nav-pill">
         <RouteLink className="wordmark" href="/">
-          Noblezu
+          JET
         </RouteLink>
         <button
           type="button"

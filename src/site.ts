@@ -1,5 +1,5 @@
 export const SITE = {
-  name: "Noblezu",
+  name: "Jet",
   email: "hello@noblezu.com",
   place: "New York, United States",
   consentKey: "nz-consent",

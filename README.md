@@ -1,10 +1,10 @@
-# Noblezu
+# Jet
 
-Editorial site for Noblezu’s visual intake, quoting, and phone receptionist.
+Editorial site for Jet’s visual intake, quoting desk, and follow-up.
 
 The home page is a long scroll: a zooming intake still, the original sample call with its voice clips, the three-part engine, plan cards, and a short FAQ. Pricing lives at `/pricing`. A 15-minute walkthrough request lives at `/demo` (and `/work-with-us`). The form stays in the browser and opens the visitor’s email to hello@noblezu.com. It is not stored on a server.
 
-The published flagship price is $5,000 for live visual intake, AI quoting, and the approved lead messenger. Other plans are confirmed on a demo.
+Pricing is custom and tailored to the trade, call volume, and setup. No fixed fee is printed on the site.
 
 ## Scripts
 
@@ -31,4 +31,4 @@ Security headers are set in the blueprint and mirrored on the local preview serv
 
 ## Policies
 
-The five policy pages are plain-English templates for Noblezu and New York law. They are not legal advice. `node scripts/render-policies.mjs` rewrites the HTML in `public/` from the same source.
+The five policy pages are plain-English templates for Jet and New York law. They are not legal advice. `node scripts/render-policies.mjs` rewrites the HTML in `public/` from the same source.

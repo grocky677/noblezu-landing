@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PopHeading } from "./PopHeading";
 
 const CARDS = [
   {
@@ -28,15 +29,15 @@ const CARDS = [
         <ul>
           <li>
             <span>Run capacitor</span>
-            <span>$85–120</span>
+            <span>Your rate</span>
           </li>
           <li>
             <span>Fan motor</span>
-            <span>$310–390</span>
+            <span>Your rate</span>
           </li>
           <li>
             <span>Labor</span>
-            <span>$90–110</span>
+            <span>Your rate</span>
           </li>
         </ul>
         <p className="device-foot">Held for owner approval</p>
@@ -74,11 +75,13 @@ export function Engine() {
     <section className="band band-dark engine" id="engine" aria-labelledby="engine-heading" data-testid="engine">
       <div className="wrap">
         <p className="eyebrow eyebrow-light">04 / The engine</p>
-        <h2 id="engine-heading">
-          Three parts of the call.
-          <br />
-          <em>Hover one. The others step back.</em>
-        </h2>
+        <PopHeading
+          id="engine-heading"
+          lines={[
+            { text: "Three parts of the call." },
+            { text: "Hover one. The others step back.", italic: true },
+          ]}
+        />
         <div className="engine-grid" onPointerLeave={() => setHot(null)}>
           {CARDS.map((card) => {
             const dim = hot !== null && hot !== card.id;

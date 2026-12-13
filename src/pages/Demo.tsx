@@ -1,4 +1,5 @@
 import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
+import { PopHeading } from "../components/PopHeading";
 import { INTEREST, SERVICE_OPTIONS, TRADES } from "../offer";
 import { useRouter } from "../router";
 
@@ -66,7 +67,7 @@ function mailtoFor(values: Values) {
     `Website: ${values.website.trim() || "Not provided"}`,
     `Notes: ${values.notes.trim() || "None"}`,
   ];
-  const subject = `Noblezu walkthrough — ${oneLine(values.business)}`;
+  const subject = `Jet walkthrough — ${oneLine(values.business)}`;
   return `mailto:hello@noblezu.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
 }
 
@@ -139,11 +140,10 @@ export function Demo() {
         <div className="wrap demo-grid">
           <div className="demo-copy">
             <p className="eyebrow">Book a demo</p>
-            <h1>
-              Fifteen minutes.
-              <br />
-              <em>The intake, live.</em>
-            </h1>
+            <PopHeading
+              as="h1"
+              lines={[{ text: "Fifteen minutes." }, { text: "The intake, live.", italic: true }]}
+            />
             <p className="lede">
               A walkthrough for owners of service businesses. We test the AI FaceTime call with you, then say plainly
               whether you only need the link.
@@ -169,8 +169,8 @@ export function Demo() {
                   Your note is ready to send.
                 </h2>
                 <p>
-                  Nothing has been stored on this site, and nothing has been sent yet. The button opens your email to
-                  hello@noblezu.com with the details filled in. We reply about a 15-minute walkthrough.
+                  Nothing has been stored on this site, and nothing has been sent yet. The button opens your email
+                  with the details filled in. We reply about a 15-minute walkthrough.
                 </p>
                 <dl className="summary">
                   <div>
@@ -209,7 +209,7 @@ export function Demo() {
                   ) : null}
                 </dl>
                 <a className="btn btn-dark" href={mailtoFor(values)}>
-                  Email hello@noblezu.com <span aria-hidden="true">→</span>
+                  Email Jet <span aria-hidden="true">→</span>
                 </a>
                 <button
                   type="button"

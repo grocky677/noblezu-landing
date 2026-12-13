@@ -1,11 +1,12 @@
 import { useEffect, useId, useState } from "react";
+import { PopHeading } from "./PopHeading";
 
 const ASKS = [
   {
     id: "trip",
     q: "What does an unpaid estimate trip take off the board?",
     lead: "The drive-out is the part that never gets billed.",
-    body: "A tech rolls out to look, then leaves without the job. Noblezu’s visual intake is meant to replace that first look: the customer shows the unit on a live call, and the quote is drafted before anyone starts the van.",
+    body: "A tech rolls out to look, then leaves without the job. Jet’s visual intake is meant to replace that first look: the customer shows the unit on a live call, and the quote is drafted before anyone starts the van.",
     mark: "before anyone starts the van",
   },
   {
@@ -24,10 +25,10 @@ const ASKS = [
   },
   {
     id: "price",
-    q: "What does the $5,000 actually buy?",
-    lead: "The published flagship, not a monthly fee.",
-    body: "$5,000 is the live visual intake, the AI quoting agent, and the approved lead messenger. The receptionist, the owner dashboard, and a custom site are scoped on the demo and confirmed in writing. No monthly price is published here.",
-    mark: "$5,000",
+    q: "How is the package priced?",
+    lead: "Custom pricing, tailored to the business.",
+    body: "The number depends on the trade, the call volume, and the setup. It is confirmed on a demo, not printed on this site. The package still includes the FaceTime agent, the owner desk, quoting, and follow-up.",
+    mark: "Custom pricing",
   },
 ] as const;
 
@@ -66,11 +67,10 @@ export function Numbers() {
       <div className="wrap numbers-grid">
         <div>
           <p className="eyebrow">05 / The numbers</p>
-          <h2 id="numbers-heading">
-            Ask what
-            <br />
-            <em>the numbers say.</em>
-          </h2>
+          <PopHeading
+            id="numbers-heading"
+            lines={[{ text: "Ask what" }, { text: "the numbers say.", italic: true }]}
+          />
           <p className="lede">
             These are plain-English descriptions of the work. They are not a named customer’s results, and the quote
             in the sample call is an illustration.

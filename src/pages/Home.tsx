@@ -1,21 +1,23 @@
 import { Close } from "../components/Close";
 import { Engine } from "../components/Engine";
 import { Faq } from "../components/Faq";
-import { Hero } from "../components/Hero";
 import { LivePreview } from "../components/LivePreview";
+import { ParticleArchive } from "../components/ParticleArchive";
 import { Numbers } from "../components/Numbers";
-import { Plans } from "../components/Plans";
+import { Package } from "../components/Package";
+import { Showcase } from "../components/Showcase";
 import { Why } from "../components/Why";
 
 export function Home() {
   return (
     <>
-      <Hero />
+      <Showcase />
+      <ParticleArchive />
       <LivePreview />
       <Why />
       <Engine />
       <Numbers />
-      <Plans />
+      <Package />
       <Faq />
       <Close />
     </>

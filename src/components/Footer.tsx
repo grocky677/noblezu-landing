@@ -17,7 +17,7 @@ export function Footer({ onCookies }: Props) {
     <footer className="site-footer">
       <div className="wrap footer-grid">
         <div>
-          <p className="footer-mark">Noblezu</p>
+          <p className="footer-mark">JET</p>
           <p className="footer-place">New York, United States</p>
         </div>
         <nav aria-label="Pages">
@@ -38,9 +38,9 @@ export function Footer({ onCookies }: Props) {
         </nav>
       </div>
       <div className="wrap footer-base">
-        <p>© 2026 Noblezu</p>
+        <p>© 2026 Jet</p>
         <p>
-          <a href="mailto:hello@noblezu.com">hello@noblezu.com</a>
+          <a href="mailto:hello@noblezu.com">Email Jet</a>
         </p>
       </div>
     </footer>

@@ -1,4 +1,5 @@
 import { Accordion } from "./Accordion";
+import { PopHeading } from "./PopHeading";
 
 const ITEMS = [
   {
@@ -28,8 +29,8 @@ const ITEMS = [
   },
   {
     id: "fee",
-    q: "Is the $5,000 a monthly fee?",
-    a: "No monthly price is published on this site. $5,000 is the flagship for live visual intake, AI quoting, and the approved lead messenger. The receptionist, dashboard, and custom site are confirmed in the onboarding agreement.",
+    q: "Is a monthly fee printed on this site?",
+    a: "No fee is printed here. Jet’s price is tailored to the trade, the call volume, and the setup, and it is confirmed in the onboarding agreement after the demo.",
   },
   {
     id: "safety",
@@ -44,11 +45,7 @@ export function Faq() {
       <div className="wrap faq-grid">
         <div>
           <p className="eyebrow">07 / Questions</p>
-          <h2 id="faq-heading">
-            Before
-            <br />
-            <em>you book.</em>
-          </h2>
+          <PopHeading id="faq-heading" lines={[{ text: "Before" }, { text: "you book.", italic: true }]} />
         </div>
         <Accordion items={ITEMS} label="Questions before you book" />
       </div>

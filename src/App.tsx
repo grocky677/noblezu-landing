@@ -10,23 +10,22 @@ import { Router, useRouter, type RouteId } from "./router";
 
 const META: Record<RouteId, { title: string; description: string }> = {
   home: {
-    title: "Noblezu",
+    title: "Jet",
     description:
-      "Noblezu captures live visual intakes, prices the work from your book, and answers the phone 24/7 for service businesses. Start with an AI FaceTime link. The flagship is $5,000.",
+      "Jet captures live visual intakes, prices the work from your book, and follows up after you approve the quote. One package, priced for your trade, volume, and setup.",
   },
   pricing: {
-    title: "Pricing · Noblezu",
+    title: "Pricing · Jet",
     description:
-      "Start with the standalone AI FaceTime link on the site you already have, or add the Growth Suite. The published flagship is $5,000. Other plans are confirmed on a demo.",
+      "Custom pricing, tailored to your business. One Jet package: FaceTime intake, owner dashboard, quoting, and lead follow-up.",
   },
   demo: {
-    title: "Book a Demo · Noblezu",
-    description:
-      "Book a 15-minute Noblezu walkthrough. Test the AI FaceTime visual intake live and see a quote wait for your approval.",
+    title: "Book a Demo · Jet",
+    description: "Book a 15-minute Jet walkthrough. Test the AI FaceTime visual intake live and see a quote wait for your approval.",
   },
   missing: {
-    title: "Page not found · Noblezu",
-    description: "That page is not on the Noblezu site.",
+    title: "Page not found · Jet",
+    description: "That page is not on the Jet site.",
   },
 };
 

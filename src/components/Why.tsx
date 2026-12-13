@@ -1,3 +1,4 @@
+import { PopHeading } from "./PopHeading";
 import { Reveal } from "./Reveal";
 
 const TRADES = ["HVAC", "Plumbing", "Roofing", "Auto Detailing", "Home Services"];
@@ -5,7 +6,7 @@ const TRADES = ["HVAC", "Plumbing", "Roofing", "Auto Detailing", "Home Services"
 const POINTS = [
   { n: "24/7", l: "Lead capture", s: "The phone can answer when the shop cannot." },
   { n: "0", l: "Look-only rolls", s: "The aim is a quote before the van leaves." },
-  { n: "$5,000", l: "Flagship", s: "Intake, quoting, and the approved messenger." },
+  { n: "1", l: "Package", s: "Intake, desk, quote, and follow-up." },
 ];
 
 export function Why() {
@@ -27,14 +28,13 @@ export function Why() {
         </Reveal>
         <Reveal>
           <p className="eyebrow">03 / The shop</p>
-          <h2 id="why-heading">
-            Built for shops
-            <br />
-            <em>that still drive out to look.</em>
-          </h2>
+          <PopHeading
+            id="why-heading"
+            lines={[{ text: "Built for shops" }, { text: "that still drive out to look.", italic: true }]}
+          />
           <p className="lede">
             A homeowner describes a noise. Someone drives across town. The diagnosis takes ten minutes and the truck
-            was never the right first tool. Noblezu is for HVAC, plumbing, roofing, auto detailing, and home services
+            was never the right first tool. Jet is for HVAC, plumbing, roofing, auto detailing, and home services
             that want that first look on camera.
           </p>
           <p className="lede">

@@ -20,7 +20,7 @@ const LINES: readonly LineStep[] = [
     id: "agent-1",
     who: "agent",
     clip: "/audio/agent-1.mp3",
-    text: "Hey, I'm Noblezu's intake agent. Point your camera at the unit and tell me what's going on.",
+    text: "Hey, I'm Jet's intake agent. Point your camera at the unit and tell me what's going on.",
     min: 3400,
     max: 12000,
   },
@@ -665,6 +665,9 @@ export function MockCall({ onSeen }: Props) {
         Live FaceTime AI visual intake call
       </h2>
       <div className="phone" ref={phoneRef} data-testid="phone">
+        <img className="phone-feed" src="/furnace.jpg" alt="" />
+        <div className="phone-scrim" aria-hidden="true" />
+        <div className="reticle" aria-hidden="true" />
         <div className="call-head">
           <p className="ft-badge" data-testid="facetime-badge">
             <FaceTimeIcon />
@@ -676,9 +679,9 @@ export function MockCall({ onSeen }: Props) {
         </div>
         <div className="call-identity">
           <div className={speaking ? "avatar is-speaking" : "avatar"} data-testid="call-avatar" data-speaking={speaking}>
-            <span>N</span>
+            <span>J</span>
           </div>
-          <p className="call-name">Noblezu AI</p>
+          <p className="call-name">Jet AI</p>
         </div>
         <div className="transcript" aria-live="polite" data-testid="call-transcript">
           {lines.map((line) => (
@@ -687,7 +690,7 @@ export function MockCall({ onSeen }: Props) {
               className={line.who === "agent" ? "bubble is-agent" : "bubble is-customer"}
               data-testid={`call-line-${line.id}`}
             >
-              <p className="bubble-role">{line.who === "agent" ? "Noblezu AI" : "Customer"}</p>
+              <p className="bubble-role">{line.who === "agent" ? "Jet AI" : "Customer"}</p>
               <p className="bubble-text">{line.text}</p>
             </div>
           ))}
