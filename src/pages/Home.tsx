@@ -7,7 +7,6 @@ import { Numbers } from "../components/Numbers";
 import { Package } from "../components/Package";
 import { Showcase } from "../components/Showcase";
 import { BestFit } from "../components/BestFit";
-import { Why } from "../components/Why";
 
 export function Home() {
   return (
@@ -15,7 +14,6 @@ export function Home() {
       <Showcase />
       <ParticleArchive />
       <LivePreview />
-      <Why />
       <BestFit />
       <Engine />
       <Numbers />
