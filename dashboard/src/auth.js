@@ -7,8 +7,13 @@ export function readOwnerSession() {
     const raw = localStorage.getItem(SESSION_KEY)
     if (!raw) return null
     const data = JSON.parse(raw)
-    if (!data || typeof data.email !== 'string' || !data.email.trim()) return null
-    return data
+    if (!data || typeof data !== 'object') return null
+    const email = typeof data.email === 'string' ? data.email.trim() : ''
+    const token = typeof data.token === 'string' ? data.token : ''
+    if (!email && !token) return null
+    const ownerId = typeof data.ownerId === 'string' && data.ownerId.trim() ? data.ownerId.trim() : 'demo'
+    const ownerName = typeof data.ownerName === 'string' ? data.ownerName : ''
+    return { token, ownerId, ownerName, email }
   } catch {
     return null
   }
