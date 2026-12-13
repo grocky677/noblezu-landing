@@ -104,10 +104,30 @@ export type CallOverview = {
   recommendedAction: string;
 };
 
+export type NoticeChannel = {
+  to: string;
+  status: string;
+  error?: string;
+};
+
+export type QuoteNotification = {
+  id: string;
+  at: string;
+  event: string;
+  message: string;
+  customerName: string;
+  businessName: string;
+  email: NoticeChannel;
+  sms: NoticeChannel;
+  estimateId?: string;
+};
+
+export type LeadStatus = "pending" | "approved" | "hold" | "completed";
+
 export type Submission = {
   id: string;
   createdAt: string;
-  status: "pending" | "approved" | "hold";
+  status: LeadStatus;
   trade: string;
   name: string;
   phone: string;
@@ -130,7 +150,13 @@ export type Submission = {
   summary?: string;
   /** False only when the recording explicitly has no customer / AI audio. */
   hasAudio?: boolean;
+  /** Status before the job was marked finished, so it can move back. */
+  priorStatus?: "pending" | "approved" | "hold";
+  notifications?: QuoteNotification[];
   approvedAt?: string;
+  completedAt?: string;
+  reopenedAt?: string;
+  updatedAt?: string;
   scheduledFor?: string;
   businessName?: string;
 };
@@ -159,6 +185,62 @@ function makeId() {
 
 function asString(value: unknown) {
   return typeof value === "string" ? value : "";
+}
+
+function readPriorStatus(value: unknown): Submission["priorStatus"] | undefined {
+  const status = asString(value);
+  if (status === "pending" || status === "approved" || status === "hold") return status;
+  return undefined;
+}
+
+function readChannel(value: unknown): NoticeChannel {
+  if (typeof value === "string") return { to: value.trim(), status: "" };
+  if (!value || typeof value !== "object") return { to: "", status: "" };
+  const item = value as Record<string, unknown>;
+  const to = asString(item.to ?? item.recipient ?? item.address ?? item.phone ?? item.email).trim();
+  const status = asString(item.status ?? item.state ?? item.result).trim();
+  const error = asString(item.error ?? item.reason).trim();
+  return error ? { to, status, error } : { to, status };
+}
+
+function readNotification(
+  value: unknown,
+  index: number,
+  context: { name: string; businessName?: string; id: string },
+): QuoteNotification | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as Record<string, unknown>;
+  const message = asString(item.message ?? item.body ?? item.text).trim();
+  const email = readChannel(item.email ?? item.emailResult);
+  const sms = readChannel(item.sms ?? item.smsResult);
+  if (!message && !email.to && !email.status && !sms.to && !sms.status) return null;
+  const at = asString(item.at ?? item.createdAt ?? item.timestamp ?? item.sentAt).trim() || new Date().toISOString();
+  const eventRaw = asString(item.event ?? item.type ?? item.title).trim();
+  const event = !eventRaw || /approv/i.test(eventRaw) ? "Quote Approved" : eventRaw;
+  return {
+    id: asString(item.id).trim() || `notice-${context.id}-${index}-${at}`,
+    at,
+    event,
+    message,
+    customerName: asString(item.customerName ?? item.name).trim() || context.name,
+    businessName: asString(item.businessName).trim() || context.businessName || "",
+    email,
+    sms,
+    estimateId: context.id,
+  };
+}
+
+function readNotificationList(
+  value: unknown,
+  context: { name: string; businessName?: string; id: string },
+): QuoteNotification[] {
+  if (!Array.isArray(value)) return [];
+  const list: QuoteNotification[] = [];
+  value.forEach((entry, index) => {
+    const notice = readNotification(entry, index, context);
+    if (notice) list.push(notice);
+  });
+  return list;
 }
 
 function readLines(value: unknown): EstimateLine[] {
@@ -204,14 +286,21 @@ function readSubmission(value: unknown): Submission | null {
   if (!value || typeof value !== "object") return null;
   const item = value as Partial<Submission>;
   if (typeof item.id !== "string" || !item.id) return null;
-  if (item.status !== "pending" && item.status !== "approved" && item.status !== "hold") return null;
+  const status = localStatus(asString(item.status));
+  if (!status) return null;
   if (typeof item.name !== "string" || typeof item.issue !== "string") return null;
   const scope = Array.isArray(item.scope) ? item.scope.filter((step) => typeof step === "string") : [];
+  const priorStatus = readPriorStatus(item.priorStatus);
+  const notifications = readNotificationList((item as { notifications?: unknown }).notifications, {
+    name: item.name,
+    businessName: asString(item.businessName),
+    id: item.id,
+  });
   return withCallMedia(
     {
       id: item.id,
       createdAt: asString(item.createdAt) || new Date().toISOString(),
-      status: item.status,
+      status,
       trade: asString(item.trade) || "Home Services",
       name: item.name,
       phone: asString(item.phone),
@@ -224,7 +313,12 @@ function readSubmission(value: unknown): Submission | null {
       note: asString(item.note),
       laborRate: Number.isFinite(Number(item.laborRate)) ? Number(item.laborRate) : DEFAULT_PROFILE.laborRate,
       media: readMedia(item.media),
+      ...(priorStatus ? { priorStatus } : {}),
+      ...(notifications.length ? { notifications } : {}),
       ...(asString(item.approvedAt) ? { approvedAt: asString(item.approvedAt) } : {}),
+      ...(asString(item.completedAt) ? { completedAt: asString(item.completedAt) } : {}),
+      ...(asString(item.reopenedAt) ? { reopenedAt: asString(item.reopenedAt) } : {}),
+      ...(asString(item.updatedAt) ? { updatedAt: asString(item.updatedAt) } : {}),
       ...(asString(item.scheduledFor) ? { scheduledFor: asString(item.scheduledFor) } : {}),
       ...(asString(item.businessName) ? { businessName: asString(item.businessName) } : {}),
     },
@@ -379,7 +473,7 @@ export type DashboardEstimate = {
   id: string;
   createdAt: string;
   source: string;
-  status: "pending_approval" | "approved" | "hold";
+  status: "pending_approval" | "approved" | "hold" | "completed";
   trade: string;
   customerName: string;
   phone: string;
@@ -401,13 +495,15 @@ export type DashboardEstimate = {
 function apiStatus(status: Submission["status"]): DashboardEstimate["status"] {
   if (status === "approved") return "approved";
   if (status === "hold") return "hold";
+  if (status === "completed") return "completed";
   return "pending_approval";
 }
 
 function localStatus(status: string): Submission["status"] | null {
-  if (status === "approved") return "approved";
+  if (status === "approved" || status === "booked") return "approved";
   if (status === "hold") return "hold";
   if (status === "pending" || status === "pending_approval") return "pending";
+  if (status === "completed" || status === "finished" || status === "complete") return "completed";
   return null;
 }
 
@@ -778,6 +874,9 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
   }
   const scope = Array.isArray(item.scopeOfWork) ? item.scopeOfWork.filter((step) => typeof step === "string") : [];
   const approvedAt = asString(item.approvedAt);
+  const businessName = asString(raw.businessName);
+  const priorStatus = readPriorStatus(raw.priorStatus);
+  const notifications = readNotificationList(raw.notifications, { name, businessName, id: item.id });
   return withCallMedia(
     {
       id: item.id,
@@ -795,23 +894,38 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
       note: asString(item.ownerNote),
       laborRate: DEFAULT_PROFILE.laborRate,
       media,
+      ...(priorStatus ? { priorStatus } : {}),
+      ...(notifications.length ? { notifications } : {}),
       ...(approvedAt ? { approvedAt } : {}),
+      ...(asString(raw.completedAt) ? { completedAt: asString(raw.completedAt) } : {}),
+      ...(asString(raw.reopenedAt) ? { reopenedAt: asString(raw.reopenedAt) } : {}),
+      ...(asString(raw.updatedAt) ? { updatedAt: asString(raw.updatedAt) } : {}),
+      ...(businessName ? { businessName } : {}),
     },
     raw,
   );
 }
 
-function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, authorize = false) {
-  if (typeof fetch !== "function") return;
+function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, authorize = false): Promise<unknown> {
+  if (typeof fetch !== "function") return Promise.resolve(null);
   const headers: Record<string, string> = {};
   if (authorize && scope.token) headers.Authorization = `Bearer ${scope.token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const init: RequestInit = { method };
   if (Object.keys(headers).length > 0) init.headers = headers;
   if (body !== undefined) init.body = JSON.stringify(body);
-  void fetch(url, init).catch(() => {
-    /* Render cold start or offline — the local copy still stands */
-  });
+  return fetch(url, init)
+    .then(async (response) => {
+      const text = await response.text().catch(() => "");
+      if (!response.ok) return null;
+      if (!text) return { ok: true };
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        return { ok: true };
+      }
+    })
+    .catch(() => null);
 }
 
 export function publishEstimate(submission: Submission) {
@@ -823,21 +937,21 @@ export function publishEstimate(submission: Submission) {
   sendEstimate(VISUAL_INTAKE_API, "POST", estimate);
 }
 
-export function patchEstimate(submission: Submission) {
+export function patchEstimate(submission: Submission, options?: { sendNotification?: boolean }) {
   const estimate = toDashboardEstimate(submission);
-  sendEstimate(
-    estimateItemUrl(submission.id),
-    "PATCH",
-    {
-      status: estimate.status,
-      lineItems: estimate.lineItems,
-      total: estimate.total,
-      ownerNote: estimate.ownerNote,
-      approvedAt: estimate.approvedAt,
-      ownerId: activeOwnerId(),
-    },
-    true,
-  );
+  const body: Record<string, unknown> = {
+    status: estimate.status,
+    lineItems: estimate.lineItems,
+    total: estimate.total,
+    ownerNote: estimate.ownerNote,
+    approvedAt: estimate.approvedAt,
+    ownerId: activeOwnerId(),
+  };
+  if (options?.sendNotification) {
+    body.sendNotification = true;
+    body.amount = estimate.total;
+  }
+  return sendEstimate(estimateItemUrl(submission.id), "PATCH", body, true);
 }
 
 export function deleteRemoteEstimates() {
@@ -1200,6 +1314,18 @@ function visitOnToday(from = new Date()) {
   return date.toISOString();
 }
 
+function replaceSubmission(id: string, fallback: Submission | undefined, edit: (item: Submission) => Submission): Submission | null {
+  const current = getSubmissionsSnapshot();
+  const source = current.some((item) => item.id === id) || !fallback ? current : [fallback, ...current];
+  const index = source.findIndex((item) => item.id === id);
+  if (index < 0) return null;
+  const updated = edit(source[index]);
+  const next = source.slice();
+  next[index] = updated;
+  persist(next);
+  return updated;
+}
+
 function applyDecision(
   id: string,
   status: "approved" | "hold",
@@ -1208,42 +1334,143 @@ function applyDecision(
   fallback?: Submission,
 ) {
   const profile = loadProfile();
-  let updated: Submission | null = null;
-  const current = getSubmissionsSnapshot();
-  const source = current.some((item) => item.id === id) || !fallback ? current : [fallback, ...current];
-  const next = source.map((item) => {
-    if (item.id !== id) return item;
+  const stamp = new Date().toISOString();
+  return replaceSubmission(id, fallback, (item) => {
     const cleanLines = readLines(lines);
     const cleanNote = note.slice(0, 800);
     if (status === "hold") {
-      const next: Submission = { ...item, lines: cleanLines, note: cleanNote, status: "hold" };
+      const next: Submission = { ...item, lines: cleanLines, note: cleanNote, status: "hold", updatedAt: stamp };
       delete next.approvedAt;
-      updated = next;
-      return updated;
+      return next;
     }
-    updated = {
+    return {
       ...item,
       lines: cleanLines,
       note: cleanNote,
       status: "approved",
-      approvedAt: new Date().toISOString(),
+      approvedAt: stamp,
+      updatedAt: stamp,
       scheduledFor: item.scheduledFor || visitOnToday(),
       businessName: profile.businessName,
     };
-    return updated;
   });
-  if (!updated) return null;
-  persist(next);
-  patchEstimate(updated);
-  return updated;
 }
 
-export function approveSubmission(id: string, lines: EstimateLine[], note: string, fallback?: Submission) {
-  return applyDecision(id, "approved", lines, note, fallback);
+function notificationFromPayload(payload: unknown, submission: Submission) {
+  const root = asRecord(payload);
+  if (!root) return null;
+  const estimate = asRecord(root.estimate);
+  const source =
+    asRecord(root.notificationResult) ??
+    asRecord(root.notification) ??
+    (estimate ? asRecord(estimate.notificationResult) : null) ??
+    (root.message || root.email || root.sms ? root : null);
+  if (!source) return null;
+  return readNotification(source, submission.notifications?.length ?? 0, {
+    name: submission.name,
+    businessName: submission.businessName,
+    id: submission.id,
+  });
+}
+
+function attachNotification(id: string, notification: QuoteNotification) {
+  return replaceSubmission(id, undefined, (item) => {
+    const existing = item.notifications ?? [];
+    const key = `${notification.message}|${notification.email.to}|${notification.sms.to}|${notification.email.status}|${notification.sms.status}`;
+    const duplicate = existing.some(
+      (entry) => `${entry.message}|${entry.email.to}|${entry.sms.to}|${entry.email.status}|${entry.sms.status}` === key,
+    );
+    if (duplicate) return item;
+    return { ...item, notifications: [notification, ...existing] };
+  });
+}
+
+export type ApprovalResult = {
+  submission: Submission;
+  notificationResult: QuoteNotification | null;
+};
+
+export async function approveSubmission(
+  id: string,
+  lines: EstimateLine[],
+  note: string,
+  fallback?: Submission,
+): Promise<ApprovalResult | null> {
+  const updated = applyDecision(id, "approved", lines, note, fallback);
+  if (!updated) return null;
+  const payload = await patchEstimate(updated, { sendNotification: true });
+  const direct = notificationFromPayload(payload, updated);
+  const root = asRecord(payload);
+  const estimate = root ? asRecord(root.estimate) ?? root : null;
+  const logged = estimate
+    ? readNotificationList(estimate.notifications, {
+        name: updated.name,
+        businessName: updated.businessName,
+        id: updated.id,
+      })
+    : [];
+  const incoming = direct ? [direct, ...logged] : logged;
+  let saved: Submission | null = updated;
+  for (const notice of incoming) {
+    saved = attachNotification(updated.id, notice) ?? saved;
+  }
+  return { submission: saved ?? updated, notificationResult: direct ?? incoming[0] ?? null };
 }
 
 export function holdSubmission(id: string, lines: EstimateLine[], note: string, fallback?: Submission) {
-  return applyDecision(id, "hold", lines, note, fallback);
+  const updated = applyDecision(id, "hold", lines, note, fallback);
+  if (updated) void patchEstimate(updated);
+  return updated;
+}
+
+export function completeSubmission(id: string, fallback?: Submission) {
+  const stamp = new Date().toISOString();
+  const updated = replaceSubmission(id, fallback, (item) => ({
+    ...item,
+    priorStatus:
+      item.status === "pending" || item.status === "approved" || item.status === "hold" ? item.status : item.priorStatus,
+    status: "completed",
+    completedAt: stamp,
+    updatedAt: stamp,
+  }));
+  if (updated) void patchEstimate(updated);
+  return updated;
+}
+
+export function reopenSubmission(id: string, fallback?: Submission) {
+  const stamp = new Date().toISOString();
+  const updated = replaceSubmission(id, fallback, (item) => {
+    const prior = item.priorStatus;
+    const status = prior === "pending" || prior === "hold" || prior === "approved" ? prior : "approved";
+    const next: Submission = { ...item, status, reopenedAt: stamp, updatedAt: stamp };
+    delete next.completedAt;
+    return next;
+  });
+  if (updated) void patchEstimate(updated);
+  return updated;
+}
+
+/** Apply a status the owner advisor already saved on the server. Does not notify the customer. */
+export function adoptRemoteStatus(id: string, status: string, fallback?: Submission, note?: string) {
+  const local = localStatus(status);
+  if (!local) return null;
+  const stamp = new Date().toISOString();
+  return replaceSubmission(id, fallback, (item) => {
+    const next: Submission = {
+      ...item,
+      status: local,
+      updatedAt: stamp,
+      ...(typeof note === "string" && note.trim() ? { note: note.trim().slice(0, 800) } : {}),
+    };
+    if (local === "completed") {
+      next.completedAt = item.completedAt || stamp;
+      if (item.status === "pending" || item.status === "approved" || item.status === "hold") next.priorStatus = item.status;
+    } else {
+      delete next.completedAt;
+    }
+    if (local === "approved" && !next.approvedAt) next.approvedAt = stamp;
+    return next;
+  });
 }
 
 function drawJpeg(source: CanvasImageSource, width: number, height: number, maxEdge: number, quality: number) {
