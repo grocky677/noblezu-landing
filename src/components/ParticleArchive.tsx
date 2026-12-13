@@ -828,7 +828,7 @@ export function ParticleArchive() {
       <img className="archive-photo" src="/assets/gallery.jpg" alt="" />
       <canvas ref={canvasRef} className="archive-canvas" data-testid="archive-canvas" />
       <div className="archive-hud">
-        <p className="archive-brand">JET · VISUAL ARCHIVE</p>
+        <p className="archive-brand">01 / VISUAL ARCHIVE</p>
         <p className="archive-hint">DRAG ACROSS THE FURNACE</p>
         <h2 id="archive-heading" className="sr-only">
           Jet visual engine, {label === "FURNACE" ? "HVAC furnace" : "AC condenser"}

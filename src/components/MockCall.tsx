@@ -660,7 +660,7 @@ export function MockCall({ onSeen }: Props) {
   const showApproved = forced || stepIndex >= APPROVED;
   const showMessenger = stepIndex >= MESSENGER;
   const showDelivered = stepIndex >= DELIVERED;
-  const playLabel = phase === "playing" ? "Pause" : "Play live call";
+  const playLabel = phase === "playing" ? "Pause" : "Play Sample Call";
   const cursor = lineCursor(stepIndex);
   const canBack = cursor > 0;
   const canForward = cursor <= LAST_LINE;
