@@ -1,39 +1,63 @@
 import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { PopHeading } from "../components/PopHeading";
-import { INTEREST, SERVICE_OPTIONS, TRADES } from "../offer";
-import { useRouter } from "../router";
+import {
+  TRADES,
+  appendSubmission,
+  compressPhoto,
+  createSubmission,
+  money,
+  quoteTotal,
+  readVideoAttachment,
+  type MediaAttachment,
+  type Submission,
+} from "../liveIntake";
 
 type Values = {
   name: string;
-  business: string;
-  trade: string;
   phone: string;
   email: string;
-  services: string[];
-  website: string;
-  notes: string;
+  address: string;
+  trade: string;
+  equipment: string;
+  issue: string;
 };
 
-type Errors = Partial<Record<keyof Values, string>>;
+type Errors = Partial<Record<keyof Values | "form", string>>;
 
 const EMPTY: Values = {
   name: "",
-  business: "",
-  trade: "",
   phone: "",
   email: "",
-  services: [],
-  website: "",
-  notes: "",
+  address: "",
+  trade: "",
+  equipment: "",
+  issue: "",
 };
 
-const FIELD_ORDER: (keyof Values)[] = ["name", "business", "trade", "phone", "email", "services", "website", "notes"];
+const FIELD_ORDER: (keyof Values)[] = ["name", "phone", "email", "address", "trade", "equipment", "issue"];
 
-function servicesFromSearch(search: string) {
-  const interest = new URLSearchParams(search).get("interest");
-  const service = interest ? INTEREST[interest] : undefined;
-  return service ? [service] : [];
-}
+const STEPS = [
+  {
+    n: "01",
+    title: "The trade",
+    body: "HVAC, plumbing, roofing, auto detailing, or home services. The estimate follows the work you actually need.",
+  },
+  {
+    n: "02",
+    title: "The problem",
+    body: "Describe the equipment and what it is doing. A photo or a short video is optional.",
+  },
+  {
+    n: "03",
+    title: "The free estimate",
+    body: "You get an itemized AI estimate on this page, marked pending until the owner approves it.",
+  },
+  {
+    n: "04",
+    title: "The owner",
+    body: "The business owner reviews the intake, edits the price if needed, and sends the official quote.",
+  },
+];
 
 function oneLine(value: string) {
   return value.replace(/[\r\n]+/g, " ").trim();
@@ -41,97 +65,113 @@ function oneLine(value: string) {
 
 function validate(values: Values): Errors {
   const errors: Errors = {};
-  if (oneLine(values.name).length < 2) errors.name = "Enter your full name.";
-  if (oneLine(values.business).length < 2) errors.business = "Enter the business name.";
-  if (!values.trade) errors.trade = "Choose a trade.";
+  if (oneLine(values.name).length < 2) errors.name = "Enter your name.";
   const digits = values.phone.replace(/\D/g, "");
   if (digits.length < 10) errors.phone = "Enter a phone number with at least 10 digits.";
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.email.trim())) errors.email = "Enter a valid email address.";
-  if (values.services.length === 0) errors.services = "Choose at least one service. The link alone is enough.";
-  const site = values.website.trim();
-  if (site && !/^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(site)) {
-    errors.website = "Enter a website like yourshop.com, or leave this blank.";
-  }
-  if (values.notes.length > 800) errors.notes = "Keep notes to 800 characters.";
+  if (oneLine(values.address).length < 5) errors.address = "Enter the service address.";
+  if (!values.trade) errors.trade = "Choose a trade.";
+  if (values.issue.trim().length < 8) errors.issue = "Describe the equipment and what it is doing.";
+  if (values.issue.length > 800) errors.issue = "Keep the description to 800 characters.";
   return errors;
 }
 
-function mailtoFor(values: Values) {
-  const lines = [
-    `Name: ${oneLine(values.name)}`,
-    `Business: ${oneLine(values.business)}`,
-    `Trade: ${values.trade}`,
-    `Phone: ${oneLine(values.phone)}`,
-    `Email: ${values.email.trim()}`,
-    `Services: ${values.services.join("; ")}`,
-    `Website: ${values.website.trim() || "Not provided"}`,
-    `Notes: ${values.notes.trim() || "None"}`,
-  ];
-  const subject = `Jet walkthrough — ${oneLine(values.business)}`;
-  return `mailto:hello@noblezu.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
-}
-
-const STEPS = [
-  {
-    n: "01",
-    title: "The shop",
-    body: "You tell us the trade and which jobs should not need a look-only visit.",
-  },
-  {
-    n: "02",
-    title: "The live intake",
-    body: "We open the AI FaceTime link on the call and run a visual intake together.",
-  },
-  {
-    n: "03",
-    title: "The approval gate",
-    body: "You watch a sample quote draft from a pricebook and stop until you would approve it.",
-  },
-  {
-    n: "04",
-    title: "The fit",
-    body: "We map the link, the Growth Suite, or the full site onto the website and the phone you use now.",
-  },
-];
-
 export function Demo() {
-  const { search } = useRouter();
   const formId = useId();
-  const pristine = useRef(true);
-  const [values, setValues] = useState<Values>(() => ({
-    ...EMPTY,
-    services: servicesFromSearch(window.location.search),
-  }));
+  const fileRef = useRef<HTMLInputElement>(null);
+  const mediaToken = useRef(0);
+  const [values, setValues] = useState<Values>(EMPTY);
   const [errors, setErrors] = useState<Errors>({});
-  const [done, setDone] = useState(false);
+  const [media, setMedia] = useState<MediaAttachment>({ kind: "none" });
+  const [mediaNote, setMediaNote] = useState("");
+  const [preparingMedia, setPreparingMedia] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [result, setResult] = useState<Submission | null>(null);
 
   useEffect(() => {
-    if (!pristine.current) return;
-    const services = servicesFromSearch(search);
-    if (services.length === 0) return;
-    setValues((current) => ({ ...current, services }));
-  }, [search]);
+    return () => {
+      if (previewUrl?.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
 
   useEffect(() => {
-    if (!done) return;
+    if (!result) return;
     document.getElementById("demo-confirm-title")?.focus();
-  }, [done]);
+  }, [result]);
 
   const setField = <K extends keyof Values>(key: K, value: Values[K]) => {
-    pristine.current = false;
     setValues((current) => ({ ...current, [key]: value }));
+  };
+
+  const onFile = async (file: File | undefined) => {
+    const token = ++mediaToken.current;
+    setMediaNote("");
+    if (!file) {
+      setMedia({ kind: "none" });
+      setPreviewUrl(null);
+      return;
+    }
+    setPreparingMedia(true);
+    try {
+      if (file.type.startsWith("video/")) {
+        if (file.size > 80 * 1024 * 1024) {
+          if (token === mediaToken.current) setMediaNote("Choose a video under 80 MB.");
+          return;
+        }
+        const attachment = await readVideoAttachment(file);
+        if (token !== mediaToken.current) return;
+        setMedia(attachment);
+        setPreviewUrl(attachment.thumbnailDataUrl ?? null);
+        return;
+      }
+      if (!file.type.startsWith("image/")) {
+        if (token === mediaToken.current) setMediaNote("Choose a photo or a short video.");
+        return;
+      }
+      const dataUrl = await compressPhoto(file);
+      if (token !== mediaToken.current) return;
+      setMedia({ kind: "photo", name: file.name || "photo", dataUrl });
+      setPreviewUrl(dataUrl);
+    } catch {
+      if (token === mediaToken.current) {
+        setMedia({ kind: "none" });
+        setPreviewUrl(null);
+        setMediaNote("That file could not be read. You can still send the estimate without it.");
+      }
+    } finally {
+      if (token === mediaToken.current) setPreparingMedia(false);
+    }
   };
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const next = validate(values);
+    if (preparingMedia) next.form = "Still preparing the photo or video. One moment, then send it again.";
     setErrors(next);
     const first = FIELD_ORDER.find((key) => next[key]);
-    if (first) {
-      document.getElementById(`${formId}-${first}`)?.focus();
+    if (first || next.form) {
+      if (first) document.getElementById(`${formId}-${first}`)?.focus();
       return;
     }
-    setDone(true);
+    try {
+      const submission = createSubmission({ ...values, media });
+      appendSubmission(submission);
+      setResult(submission);
+    } catch {
+      setErrors({ form: "The estimate could not be saved in this browser. Free a little site storage and try again." });
+    }
+  };
+
+  const reset = () => {
+    mediaToken.current += 1;
+    setValues(EMPTY);
+    setErrors({});
+    setMedia({ kind: "none" });
+    setMediaNote("");
+    setPreparingMedia(false);
+    setPreviewUrl(null);
+    setResult(null);
+    if (fileRef.current) fileRef.current.value = "";
   };
 
   return (
@@ -139,14 +179,11 @@ export function Demo() {
       <div className="band">
         <div className="wrap demo-grid">
           <div className="demo-copy">
-            <p className="eyebrow">Book a demo</p>
-            <PopHeading
-              as="h1"
-              lines={[{ text: "Fifteen minutes." }, { text: "The intake, live.", italic: true }]}
-            />
+            <p className="eyebrow">Free quote</p>
+            <PopHeading as="h1" lines={[{ text: "Get a free" }, { text: "visual estimate.", italic: true }]} />
             <p className="lede">
-              A walkthrough for owners of service businesses. We test the AI FaceTime call with you, then say plainly
-              whether you only need the link.
+              Show the problem from home. Jet drafts an itemized free estimate for your trade and sends it to the
+              business owner. Nothing is booked until they approve it.
             </p>
             <ol className="steps">
               {STEPS.map((step) => (
@@ -162,102 +199,97 @@ export function Demo() {
           </div>
 
           <div className="form-card" id="request">
-            {done ? (
+            {result ? (
               <div className="confirm" data-testid="demo-confirm" role="status">
-                <p className="eyebrow">Request ready</p>
+                <p className="eyebrow">AI Free Estimate</p>
                 <h2 id="demo-confirm-title" tabIndex={-1}>
-                  Your note is ready to send.
+                  Free Estimate — pending owner approval.
                 </h2>
-                <p>
-                  Nothing has been stored on this site, and nothing has been sent yet. The button opens your email
-                  with the details filled in. We reply about a 15-minute walkthrough.
-                </p>
+                <p data-testid="demo-status">Sent to the business owner for official review & approval.</p>
                 <dl className="summary">
                   <div>
                     <dt>Name</dt>
-                    <dd>{oneLine(values.name)}</dd>
-                  </div>
-                  <div>
-                    <dt>Business</dt>
-                    <dd>{oneLine(values.business)}</dd>
+                    <dd>{result.name}</dd>
                   </div>
                   <div>
                     <dt>Trade</dt>
-                    <dd>{values.trade}</dd>
+                    <dd>{result.trade}</dd>
                   </div>
                   <div>
-                    <dt>Phone</dt>
-                    <dd>{oneLine(values.phone)}</dd>
+                    <dt>Address</dt>
+                    <dd>{result.address}</dd>
                   </div>
                   <div>
-                    <dt>Email</dt>
-                    <dd>{values.email.trim()}</dd>
+                    <dt>Equipment</dt>
+                    <dd>{result.equipment}</dd>
                   </div>
                   <div>
-                    <dt>Services</dt>
-                    <dd>{values.services.join(", ")}</dd>
+                    <dt>Issue</dt>
+                    <dd>{result.issue}</dd>
                   </div>
-                  <div>
-                    <dt>Website</dt>
-                    <dd>{values.website.trim() || "Not provided"}</dd>
-                  </div>
-                  {values.notes.trim() ? (
-                    <div>
-                      <dt>Notes</dt>
-                      <dd>{values.notes.trim()}</dd>
-                    </div>
-                  ) : null}
                 </dl>
-                <a className="btn btn-dark" href={mailtoFor(values)}>
-                  Email Jet <span aria-hidden="true">→</span>
-                </a>
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => {
-                    setDone(false);
-                  }}
-                >
-                  Edit request
+                {previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt=""
+                    style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 16, marginTop: 4 }}
+                  />
+                ) : null}
+                {result.media.kind === "video" ? (
+                  <p className="form-note">
+                    Video attached: {result.media.name}. A still and the file details go to the owner. The video itself
+                    stays off this browser’s saved storage so the quote can be delivered reliably.
+                  </p>
+                ) : null}
+                <ul className="quote-items" data-testid="demo-estimate">
+                  {result.lines.map((line) => (
+                    <li className="quote-item" key={line.id}>
+                      <span>
+                        {line.label}
+                        <span className="form-note" style={{ display: "block", margin: 0 }}>
+                          {line.detail}
+                        </span>
+                      </span>
+                      <span>{money(line.price)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="estimate">
+                  <p className="form-note" style={{ marginTop: 0 }}>
+                    Itemized total · Free Estimate pending owner approval
+                  </p>
+                  <p className="estimate-price" data-testid="estimate-total">
+                    {money(quoteTotal(result))}
+                  </p>
+                </div>
+                <p className="form-note">
+                  Switch over to the <a href="/dashboard/">Owner Dashboard</a> if you want to review and approve this
+                  estimate.
+                </p>
+                <button type="button" className="text-link" onClick={reset}>
+                  Start another quote
                 </button>
               </div>
             ) : (
               <form data-testid="demo-form" noValidate onSubmit={onSubmit}>
-                <h2>Tell us the shop.</h2>
+                <h2>Get a Free Visual Estimate</h2>
                 <p className="form-note">
-                  The form stays in this browser. Sending it opens your mail app. Read the{" "}
+                  The estimate stays in this browser and opens on the owner dashboard for approval. Read the{" "}
                   <a href="/privacy-policy.html">Privacy Policy</a>.
                 </p>
+                {errors.form ? (
+                  <p className="field-error" role="alert">
+                    {errors.form}
+                  </p>
+                ) : null}
                 <div className="form-grid">
-                  <Field id={`${formId}-name`} label="Full name" error={errors.name}>
-                    <input
-                      id={`${formId}-name`}
-                      name="name"
-                      autoComplete="name"
-                      value={values.name}
-                      maxLength={80}
-                      onChange={(event) => setField("name", event.target.value)}
-                      aria-invalid={errors.name ? true : undefined}
-                    />
-                  </Field>
-                  <Field id={`${formId}-business`} label="Business name" error={errors.business}>
-                    <input
-                      id={`${formId}-business`}
-                      name="organization"
-                      autoComplete="organization"
-                      value={values.business}
-                      maxLength={80}
-                      onChange={(event) => setField("business", event.target.value)}
-                      aria-invalid={errors.business ? true : undefined}
-                    />
-                  </Field>
-                  <Field id={`${formId}-trade`} label="Trade / industry" error={errors.trade}>
+                  <Field id={`${formId}-trade`} label="Trade" error={errors.trade}>
                     <select
                       id={`${formId}-trade`}
                       name="trade"
+                      data-testid="demo-trade"
                       value={values.trade}
                       onChange={(event) => setField("trade", event.target.value)}
-                      aria-invalid={errors.trade ? true : undefined}
                     >
                       <option value="">Select a trade</option>
                       {TRADES.map((trade) => (
@@ -266,6 +298,16 @@ export function Demo() {
                         </option>
                       ))}
                     </select>
+                  </Field>
+                  <Field id={`${formId}-name`} label="Your name" error={errors.name}>
+                    <input
+                      id={`${formId}-name`}
+                      name="name"
+                      autoComplete="name"
+                      value={values.name}
+                      maxLength={80}
+                      onChange={(event) => setField("name", event.target.value)}
+                    />
                   </Field>
                   <Field id={`${formId}-phone`} label="Phone" error={errors.phone}>
                     <input
@@ -277,86 +319,81 @@ export function Demo() {
                       value={values.phone}
                       maxLength={32}
                       onChange={(event) => setField("phone", event.target.value)}
-                      aria-invalid={errors.phone ? true : undefined}
                     />
                   </Field>
-                  <Field id={`${formId}-email`} label="Email" error={errors.email} wide>
+                  <Field id={`${formId}-email`} label="Email" error={errors.email}>
                     <input
                       id={`${formId}-email`}
                       name="email"
                       type="email"
                       autoComplete="email"
+                      inputMode="email"
                       value={values.email}
                       maxLength={120}
                       onChange={(event) => setField("email", event.target.value)}
-                      aria-invalid={errors.email ? true : undefined}
                     />
                   </Field>
-                    <fieldset
-                    className={errors.services ? "checks has-error" : "checks"}
-                    aria-describedby={errors.services ? `${formId}-services-error` : undefined}
-                    aria-invalid={errors.services ? true : undefined}
-                  >
-                    <legend>Services interested in</legend>
-                    {SERVICE_OPTIONS.map((service, index) => {
-                      const id = index === 0 ? `${formId}-services` : `${formId}-service-${index}`;
-                      const checked = values.services.includes(service);
-                      return (
-                        <label key={service} htmlFor={id}>
-                          <input
-                            id={id}
-                            type="checkbox"
-                            name="services"
-                            value={service}
-                            checked={checked}
-                            aria-invalid={errors.services ? true : undefined}
-                            aria-describedby={errors.services ? `${formId}-services-error` : undefined}
-                            onChange={() => {
-                              const next = checked
-                                ? values.services.filter((item) => item !== service)
-                                : [...values.services, service];
-                              setField("services", next);
-                            }}
-                          />
-                          <span>{service}</span>
-                        </label>
-                      );
-                    })}
-                    {errors.services ? (
-                      <p id={`${formId}-services-error`} className="field-error">
-                        {errors.services}
-                      </p>
-                    ) : null}
-                  </fieldset>
-                  <Field id={`${formId}-website`} label="Current website URL (optional)" error={errors.website} wide>
+                  <Field id={`${formId}-address`} label="Service address" error={errors.address} wide>
                     <input
-                      id={`${formId}-website`}
-                      name="website"
-                      type="url"
-                      inputMode="url"
-                      autoComplete="url"
-                      placeholder="yourshop.com"
-                      value={values.website}
-                      maxLength={200}
-                      onChange={(event) => setField("website", event.target.value)}
-                      aria-invalid={errors.website ? true : undefined}
+                      id={`${formId}-address`}
+                      name="street-address"
+                      autoComplete="street-address"
+                      value={values.address}
+                      maxLength={160}
+                      onChange={(event) => setField("address", event.target.value)}
                     />
                   </Field>
-                  <Field id={`${formId}-notes`} label="Notes (optional)" error={errors.notes} wide>
+                  <Field id={`${formId}-equipment`} label="Equipment (optional)" error={errors.equipment} wide>
+                    <input
+                      id={`${formId}-equipment`}
+                      name="equipment"
+                      value={values.equipment}
+                      maxLength={80}
+                      placeholder="Furnace"
+                      onChange={(event) => setField("equipment", event.target.value)}
+                    />
+                  </Field>
+                  <Field id={`${formId}-issue`} label="Issue" error={errors.issue} wide>
                     <textarea
-                      id={`${formId}-notes`}
-                      name="notes"
+                      id={`${formId}-issue`}
+                      name="issue"
                       rows={4}
                       maxLength={800}
-                      value={values.notes}
-                      placeholder="Jobs you want off the truck, or anything we should know."
-                      onChange={(event) => setField("notes", event.target.value)}
-                      aria-invalid={errors.notes ? true : undefined}
+                      value={values.issue}
+                      placeholder="Furnace is broken — won't ignite / blowing cold air"
+                      onChange={(event) => setField("issue", event.target.value)}
+                    />
+                  </Field>
+                  <Field id={`${formId}-media`} label="Photo or short video (optional)" wide>
+                    <input
+                      ref={fileRef}
+                      id={`${formId}-media`}
+                      name="media"
+                      type="file"
+                      accept="image/*,video/*"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        void onFile(file);
+                      }}
                     />
                   </Field>
                 </div>
-                <button className="btn btn-dark" type="submit">
-                  Prepare my demo request <span aria-hidden="true">→</span>
+                {media.kind !== "none" ? (
+                  <p className="form-note">
+                    Attached: {media.name}
+                    {preparingMedia ? " — preparing…" : ""}
+                  </p>
+                ) : null}
+                {mediaNote ? <p className="field-error">{mediaNote}</p> : null}
+                {previewUrl ? (
+                  <img
+                    src={previewUrl}
+                    alt=""
+                    style={{ width: "100%", maxHeight: 180, objectFit: "cover", borderRadius: 16, marginBottom: 12 }}
+                  />
+                ) : null}
+                <button className="btn btn-dark" type="submit" disabled={preparingMedia}>
+                  Get my free estimate <span aria-hidden="true">→</span>
                 </button>
               </form>
             )}
