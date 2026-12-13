@@ -108,6 +108,36 @@ function sharedPlayer() {
   return player;
 }
 
+/** A few ms of silence, played inside the tap so iPhone Safari unlocks the shared player. */
+const SILENT_WAV =
+  "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
+
+let unlocked = false;
+
+/**
+ * Must run synchronously inside a user gesture (tap/click). Plays the shared
+ * <audio> element once so later clip playback, which can start from timers, is allowed.
+ */
+function unlockAudio() {
+  if (unlocked) return;
+  unlocked = true;
+  const clip = sharedPlayer();
+  clip.muted = false;
+  clip.volume = 1;
+  if (clip.src && !clip.paused) return;
+  clip.src = SILENT_WAV;
+  const token = clipToken;
+  void clip
+    .play()
+    .then(() => {
+      if (token === clipToken && clip.src === SILENT_WAV) clip.pause();
+    })
+    .catch(() => {
+      /* If the browser still refuses, the next tap tries again. */
+      unlocked = false;
+    });
+}
+
 function clipIsOpen() {
   return Boolean(player && player.src && !player.ended && player.currentTime > 0);
 }
@@ -265,6 +295,7 @@ export function MockCall({ onSeen }: Props) {
   const [seconds, setSeconds] = useState(0);
   const [forced, setForced] = useState(false);
   const [pulsing, setPulsing] = useState(false);
+  const [soundOn, setSoundOn] = useState(false);
 
   useEffect(() => {
     const tray = phoneRef.current?.querySelector<HTMLElement>(".transcript");
@@ -343,7 +374,7 @@ export function MockCall({ onSeen }: Props) {
       if (isSpoken(step)) {
         const min = reducedRef.current ? 0 : step.min;
         const max = Math.max(min, reducedRef.current ? 0 : step.max);
-        const ok = await hold(gen, min, max, voiceRef.current);
+        const ok = await hold(gen, min, max, true);
         if (!ok) return;
       }
       index += 1;
@@ -387,7 +418,7 @@ export function MockCall({ onSeen }: Props) {
         continue;
       }
 
-      const ok = await hold(gen, min, max, spoken && voiceRef.current);
+      const ok = await hold(gen, min, max, spoken);
       if (!ok) return;
     }
     if (genRef.current !== gen) return;
@@ -458,7 +489,7 @@ export function MockCall({ onSeen }: Props) {
     const node = phoneRef.current;
     if (!node || typeof IntersectionObserver === "undefined") {
       onSeenRef.current?.();
-      if (!startedRef.current) start(0, false, true);
+      if (!startedRef.current) start(0, voiceRef.current, true);
       return;
     }
 
@@ -467,7 +498,7 @@ export function MockCall({ onSeen }: Props) {
         if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
         onSeenRef.current?.();
-        if (!startedRef.current) start(0, false, true);
+        if (!startedRef.current) start(0, voiceRef.current, true);
       },
       { threshold: 0.35 },
     );
@@ -484,8 +515,53 @@ export function MockCall({ onSeen }: Props) {
     return () => window.clearTimeout(id);
   }, [stepIndex, reduced]);
 
+  /** First tap on the call (or any control) turns the Cedar voice on; later taps do nothing extra. */
+  const enableSound = () => {
+    if (voiceRef.current || reducedRef.current) return false;
+    unlockAudio();
+    voiceRef.current = true;
+    setSoundOn(true);
+    return true;
+  };
+
+  const speakCurrent = (force = false) => {
+    const step = STEPS[stepRef.current];
+    if (!step || !isSpoken(step)) return;
+    if (!force && speechDoneRef.current) return;
+    const gen = genRef.current;
+    setSpeaking(agentSpeaking(step));
+    speechDoneRef.current = false;
+    const clip = player;
+    const absolute = new URL(step.clip, window.location.href).href;
+    if (clip && clip.src === absolute && !clip.ended && clipIsOpen()) {
+      resumeClip(() => {
+        if (genRef.current === gen) speechDoneRef.current = true;
+      });
+    } else {
+      playClip(step.clip, () => {
+        if (genRef.current === gen) speechDoneRef.current = true;
+      });
+    }
+  };
+
+  const onTapCall = () => {
+    if (!enableSound()) return;
+    if (!startedRef.current) {
+      start(0, true, true);
+      return;
+    }
+    // The muted autoplay is running: start the current line's voice in this same tap.
+    if (phase !== "paused") speakCurrent(true);
+  };
+
   const onPlay = () => {
+    const firstTap = enableSound();
     if (phase === "playing") {
+      if (firstTap) {
+        // The call was autoplaying muted; this tap turns the voice on instead of pausing.
+        speakCurrent(true);
+        return;
+      }
       pausedRef.current = true;
       setPhase("paused");
       setSpeaking(false);
@@ -496,7 +572,9 @@ export function MockCall({ onSeen }: Props) {
       pausedRef.current = false;
       setPhase("playing");
       const step = STEPS[stepRef.current];
-      if (step && isSpoken(step) && !speechDoneRef.current && voiceRef.current) {
+      if (firstTap && step && isSpoken(step)) {
+        speakCurrent(true);
+      } else if (step && isSpoken(step) && !speechDoneRef.current && voiceRef.current) {
         setSpeaking(agentSpeaking(step));
         const clip = player;
         const absolute = new URL(step.clip, window.location.href).href;
@@ -519,6 +597,7 @@ export function MockCall({ onSeen }: Props) {
   };
 
   const onReplay = () => {
+    enableSound();
     if (reducedRef.current) {
       genRef.current += 1;
       presentedRef.current = false;
@@ -580,11 +659,8 @@ export function MockCall({ onSeen }: Props) {
       pausedRef.current = true;
       reveal(target);
       if (voiceRef.current) {
-        setSpeaking(agentSpeaking(step));
+        // Stay paused: the line is shown, and play resumes its voice from the start.
         speechDoneRef.current = false;
-        playClip(step.clip, () => {
-          if (genRef.current === gen) speechDoneRef.current = true;
-        });
       }
       presentedRef.current = true;
       void run(gen, target);
@@ -630,12 +706,14 @@ export function MockCall({ onSeen }: Props) {
   };
 
   const onBack = () => {
+    enableSound();
     const cursor = lineCursor(stepRef.current);
     if (cursor <= 0) return;
     seekLine(cursor > LAST_LINE ? LAST_LINE : cursor - 1);
   };
 
   const onForward = () => {
+    enableSound();
     const cursor = lineCursor(stepRef.current);
     if (cursor > LAST_LINE) return;
     if (cursor === LAST_LINE) {
@@ -670,7 +748,14 @@ export function MockCall({ onSeen }: Props) {
       </h2>
       <div className="call-housing">
         <div className="call-housing-glow" aria-hidden="true" />
-        <div className="phone" ref={phoneRef} data-testid="phone" data-call-card={card}>
+        <div
+          className="phone"
+          ref={phoneRef}
+          data-testid="phone"
+          data-call-card={card}
+          data-sound={soundOn ? "on" : "off"}
+          onClick={onTapCall}
+        >
           <img className="phone-feed" src="/assets/frozen-ac-condenser.jpg" alt="" />
           <div className="phone-scrim" aria-hidden="true" />
           <div className="ft-top">
@@ -792,7 +877,24 @@ export function MockCall({ onSeen }: Props) {
               </article>
             ) : null}
           </div>
-          <div className="call-controls">
+          {!soundOn && !reduced ? (
+            <button
+              type="button"
+              className="ft-sound-cue"
+              data-testid="tap-to-hear"
+              onClick={(event) => {
+                event.stopPropagation();
+                onTapCall();
+              }}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+                <path d="M4 9.5v5h3.2L12 18.5v-13L7.2 9.5H4Z" fill="currentColor" />
+                <path d="M15.5 9a4 4 0 0 1 0 6M18 6.8a7.2 7.2 0 0 1 0 10.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              </svg>
+              Tap to hear
+            </button>
+          ) : null}
+          <div className="call-controls" onClick={(event) => event.stopPropagation()}>
             <button
               type="button"
               className="ft-btn"
