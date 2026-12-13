@@ -1,8 +1,10 @@
 # Noblezu
 
-A one-page site for the three services Noblezu sells.
+Editorial site for Noblezu’s visual intake, quoting, and phone receptionist.
 
-The page is black, type-only, and has no pictures. The first screen is a short statement. Each service enters as you scroll to it. The flagship service is listed at $5,000.
+The home page is a long scroll: a zooming intake still, the original sample call with its voice clips, the three-part engine, plan cards, and a short FAQ. Pricing lives at `/pricing`. A 15-minute walkthrough request lives at `/demo` (and `/work-with-us`). The form stays in the browser and opens the visitor’s email to hello@noblezu.com. It is not stored on a server.
+
+The published flagship price is $5,000 for live visual intake, AI quoting, and the approved lead messenger. Other plans are confirmed on a demo.
 
 ## Scripts
 
@@ -16,13 +18,14 @@ npm run preview
 
 ## Render
 
-`render.yaml` is a static site: build command `npm ci && npm run build`, publish path `dist/`. Policy pages are real files:
+`render.yaml` is a static site: build command `npm ci && npm run build`, publish path `dist/`. Unknown paths rewrite to `index.html` so `/pricing` and `/demo` survive a refresh. Real files win over that rewrite, including:
 
 - `/privacy-policy.html`
 - `/terms.html`
 - `/cookie-policy.html`
 - `/accessibility.html`
 - `/refund-policy.html`
+- `/audio/*.mp3`
 
 Security headers are set in the blueprint and mirrored on the local preview server.
 

@@ -15,7 +15,7 @@ const pages = [
       <ul>
         <li>This marketing site does not use accounts, analytics, advertising cookies, or tracking pixels.</li>
         <li>The typeface on the main page is hosted with the site. Your browser does not contact a font service for it.</li>
-        <li>This site has no account, form, or checkout. To reach us, email <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> from your own mail app.</li>
+        <li>There is no account and no checkout. The demo page can prepare an email to <a href="mailto:hello@noblezu.com">hello@noblezu.com</a> in your own mail app. That form stays in the browser. This static site does not store it on a server.</li>
         <li>We do not sell or share personal information for advertising.</li>
         <li>A live visual intake, when a shop uses it, records only after the customer is asked and agrees.</li>
       </ul>
@@ -67,7 +67,7 @@ const pages = [
       <h2>Reviews and third-party content</h2>
       <p>If this site shows a review, a rating, or a sample job, the sample is an illustration, not a customer’s real job, unless we name a source. Opinions in any third-party review are the author’s, not a promise by Noblezu. Counts and scores change. Names such as FaceTime belong to their owners; we use “FaceTime” here to describe a live video call in the browser, not an Apple product.</p>
       <h2>Intellectual property and trademarks</h2>
-      <p>The Noblezu name and the text and design of this site belong to Noblezu or its licensors. Please do not copy them for commercial use without asking. Trade names of other companies remain their owners’ property. The typeface on the main page (Inter) is used under the SIL Open Font License.</p>
+      <p>The Noblezu name and the text and design of this site belong to Noblezu or its licensors. Please do not copy them for commercial use without asking. Trade names of other companies remain their owners’ property. The typefaces on the main page (Instrument Serif and Plus Jakarta Sans) are used under the SIL Open Font License.</p>
       <h2>Acceptable use</h2>
       <p>Please do not misuse the site: no attempts to break, overload, or probe it, no scraping that harms the service, and no unlawful use. Do not send, through email or a future intake, anything you do not have the right to share.</p>
       <h2>Disclaimers and limits</h2>
@@ -147,9 +147,9 @@ const pages = [
       <ul>
         <li>A “Skip to content” link on the home page and on these policy pages, and landmarks for the header, main content, and footer.</li>
         <li>Cookie notice and cookie settings can be used with a keyboard, with a visible focus style. The settings dialog traps focus and closes with Escape.</li>
-        <li>Text is white or neutral gray on black.</li>
+        <li>Body text is dark on a warm off-white page, and light on the deep navy bands, with a visible focus style.</li>
         <li>Service names and the $5,000 price are text in the page, not pictures.</li>
-        <li>If your device asks for reduced motion, the services appear in place. Otherwise each service moves into view as you scroll to it.</li>
+        <li>If your device asks for reduced motion, scroll zoom, parallax, and entrance motion stay off and sections appear in place. Otherwise, sections ease in as you reach them.</li>
         <li>The cookie notice uses real buttons with names, and Essential only is as easy to choose as Accept all.</li>
       </ul>
       <h2>Known limitations</h2>

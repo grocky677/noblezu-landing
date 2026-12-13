@@ -660,7 +660,7 @@ export function MockCall({ onSeen }: Props) {
   const canForward = cursor <= LAST_LINE;
 
   return (
-    <section id="live-call" className="live-call" aria-labelledby="live-call-heading" data-testid="mock-call" data-call-phase={phase}>
+    <div id="live-call" className="live-call" role="region" aria-labelledby="live-call-heading" data-testid="mock-call" data-call-phase={phase}>
       <h2 id="live-call-heading" className="sr-only">
         Live FaceTime AI visual intake call
       </h2>
@@ -797,6 +797,6 @@ export function MockCall({ onSeen }: Props) {
           Replay full process
         </button>
       </div>
-    </section>
+    </div>
   );
 }
