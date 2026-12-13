@@ -2130,6 +2130,7 @@ mark {
   .receipt,
   .check path,
   .avatar::after,
+  .approve-meter span,
   .live-dot,
   .wave span,
   .ask-panel,
@@ -4367,4 +4368,188 @@ h3,
   body.has-consent-banner .opening-hero.showcase-section {
     padding-bottom: 8.75rem;
   }
+}
+
+.call-housing .call-overlay {
+  position: relative;
+  z-index: 4;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 0;
+  margin-top: 0.35rem;
+}
+
+.call-housing .phone[data-call-card="estimate"] .call-identity,
+.call-housing .phone[data-call-card="approval"] .call-identity,
+.call-housing .phone[data-call-card="booking"] .call-identity {
+  display: none;
+}
+
+.call-housing .call-caption {
+  align-self: center;
+  width: max-content;
+  max-width: 100%;
+  margin: 0;
+  padding: 0.48rem 0.85rem;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(244, 246, 248, 0.22), rgba(16, 17, 19, 0.5));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  color: #fff;
+  font-size: 0.84rem;
+  line-height: 1.35;
+  text-align: center;
+  backdrop-filter: blur(16px) saturate(1.35);
+  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+}
+
+.call-housing .call-caption span {
+  display: block;
+  margin-bottom: 0.12rem;
+  color: rgba(255, 255, 255, 0.72);
+  font-family: var(--mono);
+  font-size: 0.62rem;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.call-housing .call-overlay .stage {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 1.15rem;
+  padding: 0.8rem 0.9rem 0.85rem;
+  color: #fff;
+  background: linear-gradient(180deg, rgba(244, 246, 248, 0.26), rgba(14, 15, 18, 0.66));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 16px 36px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(20px) saturate(1.4);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  animation: rise 520ms var(--ease);
+}
+
+.call-housing .call-overlay .stage::before {
+  display: none;
+}
+
+.call-housing .call-overlay .stage-kicker {
+  color: rgba(255, 255, 255, 0.74);
+}
+
+.call-housing .call-overlay .stage h3 {
+  margin-top: 0.28rem;
+  font-size: 1.18rem;
+  line-height: 1.15;
+  color: #fff;
+}
+
+.call-housing .call-overlay .signals,
+.call-housing .call-overlay .stage-status,
+.call-housing .call-overlay .message,
+.call-housing .call-overlay .estimate-name,
+.call-housing .call-overlay .booking-link {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+.call-housing .estimate-badge {
+  display: inline-flex;
+  width: max-content;
+  margin: 0.4rem 0 0;
+  padding: 0.18rem 0.48rem;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 0.64rem;
+  font-weight: 750;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.call-housing .call-overlay .quote-items {
+  gap: 0;
+  margin-top: 0.55rem;
+}
+
+.call-housing .call-overlay .quote-item {
+  padding: 0.28rem 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 0.82rem;
+}
+
+.call-housing .call-overlay .quote-item span:last-child {
+  white-space: nowrap;
+  font-weight: 650;
+}
+
+.call-housing .call-overlay .estimate {
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 0;
+}
+
+.call-housing .call-overlay .estimate-price,
+.call-housing .call-overlay .estimate-price-sm {
+  color: #fff;
+  font-size: 1.55rem;
+}
+
+.call-housing .call-overlay .estimate-price-sm {
+  margin-top: 0.12rem;
+  font-size: 1.35rem;
+}
+
+.call-housing .call-overlay .approve {
+  background: #fff;
+  color: #101113;
+}
+
+.call-housing .call-overlay .approved,
+.call-housing .call-overlay .receipt,
+.call-housing .call-overlay .receipt.is-in {
+  color: #fff;
+}
+
+.call-housing .approve-meter {
+  height: 3px;
+  margin-top: 0.65rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.call-housing .approve-meter span {
+  display: block;
+  width: 42%;
+  height: 100%;
+  background: #fff;
+  animation: approve-scan 1.35s ease-in-out infinite;
+}
+
+.call-housing .booking-link {
+  margin-top: 0.45rem;
+  font-weight: 650;
+}
+
+.call-housing .call-overlay .stage.is-live {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.28),
+    0 16px 36px rgba(0, 0, 0, 0.32);
+}
+
+@keyframes approve-scan {
+  0% { transform: translateX(-130%); }
+  100% { transform: translateX(280%); }
 }
