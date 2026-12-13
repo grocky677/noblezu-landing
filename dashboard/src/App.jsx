@@ -15,13 +15,16 @@ import {
   clock,
   money,
   quoteTotal,
+  registerLiveClients,
 } from './data'
 import Icon from './icons'
 import { plainKey } from './lib/keys'
 import { liquidSwitch } from './lib/themeTransition'
+import { loadLivePack, mergeLiveQuotes, mergeLiveThreads, mergeLiveWalks, watchLiveIntake } from './liveDesk'
 import { loadProfile, PROFILE_KEY } from './profile'
 import { Calendar, Clients, CommandPalette, Messages, Overview, Reviews, Settings } from './pages'
 import { JobReview } from './review'
+import { registerLiveDetails } from './reviews'
 import { DashContext } from './store'
 
 const PAGE_VIEWS = new Set([...PAGES.map((page) => page.id), 'settings'])
@@ -54,9 +57,10 @@ const VIEWS = {
 export default function App() {
   const [theme, setTheme] = useState(storedTheme)
   const [view, setView] = useState(readView)
-  const [quotes, setQuotes] = useState(QUOTES)
-  const [walkthroughs, setWalkthroughs] = useState(WALKTHROUGHS)
-  const [threads, setThreads] = useState(THREADS)
+  const [livePack, setLivePack] = useState(loadLivePack)
+  const [quotes, setQuotes] = useState(() => mergeLiveQuotes(QUOTES, loadLivePack().quotes))
+  const [walkthroughs, setWalkthroughs] = useState(() => mergeLiveWalks(WALKTHROUGHS, loadLivePack().walks))
+  const [threads, setThreads] = useState(() => mergeLiveThreads(THREADS, loadLivePack().threads))
   const [sentIds, setSentIds] = useState([])
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [navOpen, setNavOpen] = useState(false)
@@ -196,6 +200,17 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
+  useEffect(
+    () =>
+      watchLiveIntake((pack) => {
+        setLivePack(pack)
+        setQuotes((current) => mergeLiveQuotes(current, pack.quotes))
+        setWalkthroughs((current) => mergeLiveWalks(current, pack.walks))
+        setThreads((current) => mergeLiveThreads(current, pack.threads))
+      }),
+    [],
+  )
+
   useEffect(() => {
     const onKey = (event) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -240,11 +255,17 @@ export default function App() {
     document.title = `${page?.label ?? 'Settings'} · Jet`
   }, [view])
 
+  registerLiveClients(livePack.clients)
+  registerLiveDetails(livePack.details)
+
   const tradeOn = useCallback((trade) => profile.trades.includes(trade), [profile.trades])
   const shownQuotes = useMemo(() => quotes.filter((quote) => tradeOn(quote.trade)), [quotes, tradeOn])
   const shownWalks = useMemo(() => walkthroughs.filter((item) => tradeOn(item.trade)), [walkthroughs, tradeOn])
   const shownBookings = useMemo(() => BOOKINGS.filter((job) => tradeOn(job.trade)), [tradeOn])
-  const shownClients = useMemo(() => CLIENTS.filter((client) => tradeOn(client.trade)), [tradeOn])
+  const shownClients = useMemo(
+    () => [...livePack.clients, ...CLIENTS].filter((client) => tradeOn(client.trade)),
+    [livePack.clients, tradeOn],
+  )
   const shownThreads = useMemo(
     () => threads.filter((thread) => tradeOn(clientById(thread.clientId)?.trade)),
     [threads, tradeOn],
@@ -354,6 +375,9 @@ export default function App() {
             ))}
           </nav>
           <div className="side-foot">
+            <a className="quote-link" href="/quote" target="_blank" rel="noreferrer" data-testid="homeowner-quote-link">
+              Homeowner quote link
+            </a>
             <button type="button" className="signout" data-testid="sign-out" onClick={signOut}>
               <Icon name="logout" />
               Sign Out

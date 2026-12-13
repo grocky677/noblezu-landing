@@ -14,7 +14,7 @@ function spaRouteFallback(): Plugin {
     closeBundle() {
       const index = path.join(outDir, "index.html");
       if (!fs.existsSync(index)) return;
-      for (const route of ["pricing", "demo", "work-with-us", "login"]) {
+      for (const route of ["pricing", "demo", "quote", "work-with-us", "login"]) {
         const dir = path.join(outDir, route);
         fs.mkdirSync(dir, { recursive: true });
         fs.copyFileSync(index, path.join(dir, "index.html"));

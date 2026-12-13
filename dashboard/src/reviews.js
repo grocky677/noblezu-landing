@@ -379,8 +379,16 @@ export const REVIEW_DETAILS = {
   },
 }
 
+const liveDetails = new Map()
+
+/** Review drawers for live /quote intakes. Seeded records stay in REVIEW_DETAILS. */
+export function registerLiveDetails(details) {
+  liveDetails.clear()
+  for (const [id, detail] of details) liveDetails.set(id, detail)
+}
+
 export function detailFor(id) {
-  return REVIEW_DETAILS[id] ?? null
+  return REVIEW_DETAILS[id] ?? liveDetails.get(id) ?? null
 }
 
 export function clockLabel(seconds) {

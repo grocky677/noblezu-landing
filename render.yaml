@@ -1,5 +1,6 @@
 # Render Static Site. `npm run build` publishes dist/.
-# Client routes /, /pricing, /demo, /work-with-us, and /login are the SPA.
+# Client routes /, /pricing, /demo, /quote, /work-with-us, and /login are the SPA.
+# /quote is a standalone homeowner estimate link and is not in the marketing nav.
 # /dashboard/ is the owner CRM build. A rewrite serves index.html only
 # when no real file exists, so policy documents, audio, and the dashboard stay themselves.
 services:
@@ -49,6 +50,12 @@ services:
         name: Cache-Control
         value: no-cache
       - path: /demo/
+        name: Cache-Control
+        value: no-cache
+      - path: /quote
+        name: Cache-Control
+        value: no-cache
+      - path: /quote/
         name: Cache-Control
         value: no-cache
       - path: /work-with-us
