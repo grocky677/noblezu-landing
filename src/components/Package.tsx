@@ -5,23 +5,23 @@ import { RouteLink } from "../router";
 const INCLUDED = [
   {
     n: "01",
-    title: "AI FaceTime Agent + Website Link",
-    body: "A hosted link and a one-line button or embed for the website you already have.",
+    title: "AI Video Agent",
+    body: "Live video call intake and equipment inspection, on a hosted link or one line on the site you already have.",
   },
   {
     n: "02",
-    title: "Owner Dashboard",
-    body: "Calls, video walkthroughs, bookings, quotes, and leads in one desk.",
+    title: "AI Quoting Agent",
+    body: "Builds itemized estimates straight from the call, using your pricing, and holds them until you approve.",
   },
   {
     n: "03",
-    title: "AI Quoting Agent",
-    body: "Instant estimates built from your business’s own pricing, held until you approve them.",
+    title: "Owner Dashboard",
+    body: "Review and approve estimates from your desk, with the calendar, calls, walkthroughs, and bookings.",
   },
   {
     n: "04",
-    title: "AI Lead Messenger & Automated Follow-Up",
-    body: "Approved lead messaging and follow-up after you say the quote can go out.",
+    title: "AI Lead Messenger",
+    body: "Sends messages and books appointments once the owner approves.",
   },
 ] as const;
 

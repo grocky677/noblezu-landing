@@ -9,16 +9,16 @@ export const TRADES = [
 ] as const;
 
 export const SERVICE_OPTIONS = [
-  "AI FaceTime Agent + Website Link",
-  "Owner Dashboard",
+  "AI Video Agent",
   "AI Quoting Agent",
-  "AI Lead Messenger & Automated Follow-Up",
+  "Owner Dashboard",
+  "AI Lead Messenger",
 ] as const;
 
 export const INTEREST: Record<string, (typeof SERVICE_OPTIONS)[number]> = {
-  link: "AI FaceTime Agent + Website Link",
+  link: "AI Video Agent",
   flagship: "AI Quoting Agent",
-  phone: "AI Lead Messenger & Automated Follow-Up",
+  phone: "AI Lead Messenger",
   suite: "Owner Dashboard",
-  full: "AI Lead Messenger & Automated Follow-Up",
+  full: "AI Lead Messenger",
 };

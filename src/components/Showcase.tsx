@@ -6,74 +6,152 @@ import { RouteLink } from "../router";
 const ROWS = [
   {
     id: "01",
-    title: "AI FaceTime Agent",
-    body: "Live visual walkthrough link for your website",
-    tag: "LIVE INTAKE",
+    title: "AI Video Agent",
+    body: "Live video call intake & equipment inspection",
+    tag: "LIVE CALL",
   },
   {
     id: "02",
-    title: "Owner Dashboard",
-    body: "Calls, videos, bookings & quotes in one desk",
-    tag: "COMMAND DESK",
+    title: "AI Quoting Agent",
+    body: "Builds itemized estimates straight from the call",
+    tag: "ESTIMATE",
   },
   {
     id: "03",
-    title: "AI Quoting Agent",
-    body: "Instant estimates built on your own pricing",
-    tag: "SMART QUOTES",
+    title: "Owner Dashboard",
+    body: "Review and approve estimates from your desk",
+    tag: "OWNER DESK",
   },
   {
     id: "04",
     title: "AI Lead Messenger",
-    body: "Automated lead outreach & follow-up",
-    tag: "24/7 FOLLOW-UP",
+    body: "Sends messages & books appointments — owner just approves",
+    tag: "BOOKING",
   },
 ] as const;
 
-function Preview({ id }: { id: (typeof ROWS)[number]["id"] }) {
-  if (id === "01") {
-    return (
-      <div className="preview-ui preview-call">
-        <img src="/furnace.jpg" alt="" />
-        <span className="preview-reticle" />
-        <p className="preview-live">Live</p>
-        <p className="preview-caption">Homeowner camera · furnace</p>
-      </div>
-    );
-  }
-  if (id === "02") {
-    return (
-      <div className="preview-ui preview-desk">
-        <p>Today</p>
-        <ul>
-          <li><span>Calls</span><b>12</b></li>
-          <li><span>Walkthroughs</span><b>7</b></li>
-          <li><span>Booked</span><b>4</b></li>
-          <li><span>Waiting on you</span><b>2</b></li>
-        </ul>
-      </div>
-    );
-  }
-  if (id === "03") {
-    return (
-      <div className="preview-ui preview-quote">
-        <p>From your pricebook</p>
-        <ul>
-          <li><span>Capacitor</span><span>Your rate</span></li>
-          <li><span>Fan motor</span><span>Your rate</span></li>
-          <li><span>Labor</span><span>Your rate</span></li>
-        </ul>
-        <p className="preview-hold">Held for your approval</p>
-      </div>
-    );
-  }
+function VideoCallPreview() {
   return (
-    <div className="preview-ui preview-msg">
-      <p className="bubble-out">Quote approved. Reply to book a time.</p>
-      <p className="bubble-in">Thursday after 2 works.</p>
-      <p className="preview-hold">Follow-up sent · delivered</p>
+    <div className="preview-ui preview-call">
+      <img src="/furnace.jpg" alt="" />
+      <span className="preview-reticle" />
+      <div className="call-hud">
+        <div className="call-hud-top">
+          <p>Jet · Live AI Video Call</p>
+          <p className="call-hud-timer">00:42</p>
+        </div>
+        <div className="call-hud-wave" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+          <span />
+        </div>
+        <p className="call-hud-pill">Inspecting furnace</p>
+        <div className="call-hud-controls" aria-hidden="true">
+          <span>Mute</span>
+          <span>Video</span>
+          <span className="is-end">End</span>
+        </div>
+      </div>
     </div>
   );
+}
+
+function QuotePreview() {
+  return (
+    <div className="preview-ui preview-quote">
+      <p>Free estimate from the call</p>
+      <ul>
+        <li><span>Capacitor</span><span>Your rate</span></li>
+        <li><span>Fan motor</span><span>Your rate</span></li>
+        <li><span>Labor</span><span>Your rate</span></li>
+      </ul>
+      <p className="preview-hold">Held until the owner approves</p>
+    </div>
+  );
+}
+
+const DAYS = ["S", "M", "T", "W", "T", "F", "S"];
+
+function DashboardPreview() {
+  const cells = Array.from({ length: 28 }, (_, index) => index + 1);
+  return (
+    <div className="preview-ui preview-desk">
+      <div className="desk-ui">
+        <header className="desk-top">
+          <p>Jet · Owner desk</p>
+          <p>Thursday</p>
+        </header>
+        <div className="desk-body">
+          <section className="desk-cal" aria-label="Calendar">
+            <p className="desk-k">Calendar</p>
+            <div className="desk-week">
+              {DAYS.map((day, index) => (
+                <span key={`${day}-${index}`}>{day}</span>
+              ))}
+            </div>
+            <div className="desk-month">
+              {cells.map((day) => (
+                <span key={day} className={day === 12 ? "is-today" : day === 14 || day === 18 ? "is-booked" : ""}>
+                  {day}
+                </span>
+              ))}
+            </div>
+          </section>
+          <div className="desk-lists">
+            <section>
+              <p className="desk-k">Today’s Calls</p>
+              <ul>
+                <li><span>9:10 · Furnace no-heat</span><b>Live</b></li>
+                <li><span>11:40 · Iced condenser</span><b>Done</b></li>
+              </ul>
+            </section>
+            <section>
+              <p className="desk-k">Video Walkthroughs</p>
+              <ul>
+                <li><span>Maple St · furnace</span><b>2:14</b></li>
+                <li><span>Oak Ave · condenser</span><b>1:06</b></li>
+              </ul>
+            </section>
+            <section>
+              <p className="desk-k">Booked Appointments</p>
+              <ul>
+                <li><span>Thu 2:00 · Maple St</span><b>Set</b></li>
+                <li><span>Fri 9:30 · Oak Ave</span><b>Set</b></li>
+              </ul>
+            </section>
+          </div>
+        </div>
+        <footer className="desk-estimates">
+          <div>
+            <p className="desk-k">Estimates Ready to Approve</p>
+            <p>Capacitor & fan motor · Maple St</p>
+          </div>
+          <span className="desk-approve">Approve</span>
+        </footer>
+      </div>
+    </div>
+  );
+}
+
+function MessengerPreview() {
+  return (
+    <div className="preview-ui preview-msg">
+      <p className="bubble-out">Official quote approved. Here’s your booking link.</p>
+      <p className="bubble-in">Thursday after 2 works.</p>
+      <p className="preview-hold">Text sent after the owner approves</p>
+    </div>
+  );
+}
+
+function Preview({ id }: { id: (typeof ROWS)[number]["id"] }) {
+  if (id === "01") return <VideoCallPreview />;
+  if (id === "02") return <QuotePreview />;
+  if (id === "03") return <DashboardPreview />;
+  return <MessengerPreview />;
 }
 
 export function Showcase() {
@@ -88,9 +166,10 @@ export function Showcase() {
           <p className="eyebrow">Visual intake for the trades</p>
           <PopHeading
             as="h1"
+            className="hero-display"
             lines={[
-              { text: "See the job." },
-              { text: "Run the desk.", italic: true },
+              { text: "AI Video Call. AI Estimate." },
+              { text: "Owner-approved right from their desk." },
             ]}
           />
           <p className="lede">

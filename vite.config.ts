@@ -1,5 +1,27 @@
-import { defineConfig } from "vite";
+import fs from "node:fs";
+import path from "node:path";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+
+function spaRouteFallback(): Plugin {
+  let outDir = "dist";
+  return {
+    name: "spa-route-fallback",
+    apply: "build",
+    configResolved(config) {
+      outDir = config.build.outDir;
+    },
+    closeBundle() {
+      const index = path.join(outDir, "index.html");
+      if (!fs.existsSync(index)) return;
+      for (const route of ["pricing", "demo", "work-with-us"]) {
+        const dir = path.join(outDir, route);
+        fs.mkdirSync(dir, { recursive: true });
+        fs.copyFileSync(index, path.join(dir, "index.html"));
+      }
+    },
+  };
+}
 
 const securityHeaders = {
   "Content-Security-Policy":
@@ -12,7 +34,7 @@ const securityHeaders = {
 };
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), spaRouteFallback()],
   build: {
     outDir: "dist",
     sourcemap: false,
