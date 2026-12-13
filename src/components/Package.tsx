@@ -25,7 +25,7 @@ const INCLUDED = [
   },
 ] as const;
 
-export function Package({ id = "services" }: { id?: string }) {
+export function Package({ id = "services", heading = "h2" }: { id?: string; heading?: "h1" | "h2" }) {
   return (
     <section className="well-section package-section" id={id} aria-labelledby="package-heading" data-testid="plans">
       <GravityWell />
@@ -33,6 +33,7 @@ export function Package({ id = "services" }: { id?: string }) {
         <PopBlock>
           <p className="eyebrow">One package</p>
           <PopHeading
+            as={heading}
             id="package-heading"
             lines={[
               { text: "Custom pricing." },

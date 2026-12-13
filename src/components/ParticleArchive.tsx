@@ -5,7 +5,7 @@ const BANDS = 64;
 const IMG_W = 1280;
 const IMG_H = 720;
 const PLINTH_X = 640;
-const PLINTH_Y = 528;
+const PLINTH_Y = 472;
 
 const VERT = `#version 300 es
 layout(location=0) in vec4 aFurnace;

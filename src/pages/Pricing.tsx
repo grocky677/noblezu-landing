@@ -34,7 +34,7 @@ const FAQ = [
 export function Pricing() {
   return (
     <article className="page" data-testid="pricing-page">
-      <Package id="pricing-offer" />
+      <Package id="pricing-offer" heading="h1" />
       <section className="band" aria-labelledby="price-faq-heading">
         <div className="wrap faq-grid">
           <PopHeading

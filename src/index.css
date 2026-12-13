@@ -2315,6 +2315,10 @@ body::before {
   z-index: 1;
 }
 
+.page > .package-section {
+  padding-top: 8.4rem;
+}
+
 .showcase-section {
   padding: 7.5rem 0 4.5rem;
 }
@@ -2456,6 +2460,15 @@ body::before {
   left: 0.9rem;
   bottom: 0.75rem;
   font-size: 0.78rem;
+}
+
+.preview-desk .preview-hold,
+.preview-quote .preview-hold,
+.preview-msg .preview-hold {
+  position: static;
+  margin-top: 0.75rem;
+  color: var(--ink);
+  text-shadow: none;
 }
 
 .preview-desk,
@@ -2686,7 +2699,7 @@ body::before {
 }
 
 .archive-hint {
-  top: 1.1rem;
+  top: 5.4rem;
   right: 1.2rem;
   color: rgba(248, 250, 252, 0.72);
 }
