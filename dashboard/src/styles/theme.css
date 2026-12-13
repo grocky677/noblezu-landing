@@ -1,148 +1,82 @@
-/* ============================================================
-   THEME — every colour and motion token in one place.
-
-   To rebrand, change the four BRAND values (and their dark-mode
-   lines further down). Everything else — buttons, the dock disc,
-   banners, charts, confetti, glows — is derived from them or from
-   the neutral greys below.
-
-   Light mode is `html[data-theme='light']`, dark mode is
-   `html[data-theme='dark']`; `data-design='jet'` scopes the set.
-   ============================================================ */
 [data-design='jet'] {
-  /* ---------- BRAND ---------- */
-  --brand: #f46b5e; /* main coral: buttons, active states, primary chart series */
-  --brand-light: #ff9c8c; /* lighter coral: gradients, call-to-action fills */
-  --brand-soft: #fdd9d3; /* blush: tints, soft backgrounds */
-  --brand-deep: #de5246; /* darker coral: hover, text on blush */
-  --accent: var(--brand);
-  --accent-deep: var(--brand-deep);
-
-  /* ---------- surfaces & text ---------- */
-  --page: #e6e6e9;
-  --shell: #f3f3f4;
-  --shell-line: transparent;
+  color-scheme: light;
+  --page: #f4f5f7;
   --card: #ffffff;
-  --card-solid: #ffffff;
-  --glass: #ffffff;
-  --soft: #f3f3f4;
-  --soft-2: #ebebed;
-  --soft-3: #e0e0e3;
-  --line: #eeeef0;
-  --line-2: #e3e3e6;
-  --ink: #151515;
-  --ink-2: #3b3b3d;
-  --muted: #8b8b90;
-  --faint: #c9c9cd;
-  --solid: #262626;
-  --on-solid: #ffffff;
-
-  --fx-track: #f0f0f1;
-  --fx-track-in: #fbfbfb;
-  --fx-hatch: #d6d6d9;
-  --fx-dark: #2b2b2b;
-  --fx-green: #3cc165;
-  --fx-red: #e8434f;
-  --shadow-card: none;
-  --r-lg: 30px;
-
-  /* ---------- charts ----------
-     --c1…--c5 are categories in a fixed order (coral, blue, aqua, violet, yellow),
-     --o1…--o5 are ordered coral steps (funnel stages). Both sets were checked for
-     colour-blind separation on this theme's card colour; re-check if you change them. */
-  --c1: #f0645a;
-  --c2: #2a78d6;
-  --c3: #1baf7a;
-  --c4: #6250d6;
-  --c5: #eda100;
-  --o1: #f49a8e;
-  --o2: #f27a6d;
-  --o3: #d95a4e;
-  --o4: #b24237;
-  --o5: #852f27;
-  --ch-neutral: #b9b9bf;
-  --ch-target: #6e6e75;
-  --ch-grid: #ececee;
-
-  /* ---------- dock (stays charcoal in both themes) ---------- */
-  --dock-1: #34343a;
-  --dock-2: #222226;
-  --dock-3: #151517;
-  --on-dock: #fff2f0;
-  --on-ind: #2b0905;
-  --dock-disc: radial-gradient(circle at 34% 28%, color-mix(in srgb, var(--brand-soft) 60%, #fff), var(--brand-light) 72%);
-
-  /* ---------- effects ---------- */
-  --burst-1: var(--brand);
-  --burst-2: var(--brand-light);
-  --burst-3: #2b2b2b;
-  --glow-edge: color-mix(in srgb, var(--brand) 60%, transparent);
-  --glow-wash: color-mix(in srgb, var(--brand) 5%, transparent);
-
-  /* ---------- type & motion ---------- */
-  --font-serif: 'Instrument Serif', 'Iowan Old Style', Georgia, serif;
-  --ease-io: cubic-bezier(0.62, 0, 0.18, 1);
-  --spring-soft: cubic-bezier(0.22, 1.12, 0.36, 1);
-  --spring-pop: cubic-bezier(0.34, 1.8, 0.64, 1);
+  --soft: #eef0f3;
+  --soft-2: #e4e7ec;
+  --line: #e3e6ec;
+  --ink: #121418;
+  --ink-soft: #2c313a;
+  --muted: #5c6570;
+  --faint: #8b939e;
+  --solid: #101113;
+  --on-solid: #f4f5f7;
+  --shadow: 0 1px 2px rgba(16, 17, 19, 0.05);
+  --scrim: rgba(16, 17, 19, 0.35);
+  --pending-bg: #fff4d4;
+  --pending-ink: #7a4e00;
+  --approved-bg: #e5f4f8;
+  --approved-ink: #0c5c70;
+  --booked-bg: #e5f6ec;
+  --booked-ink: #14693a;
+  --onsite-bg: #ece9ff;
+  --onsite-ink: #3d3480;
+  --enroute-bg: #fff0e6;
+  --enroute-ink: #8a3e00;
+  --done-bg: #eef0f3;
+  --done-ink: #3e4652;
+  --confirm: #0f7a45;
+  --font: Inter, ui-sans-serif, system-ui, sans-serif;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 [data-design='jet'][data-theme='dark'] {
-  /* ---------- BRAND (dark) ---------- */
-  --brand-soft: #4d2622;
-
-  /* ---------- surfaces & text ---------- */
+  color-scheme: dark;
   --page: #101113;
-  --shell: #101113;
   --card: #16181d;
-  --card-solid: #16181d;
-  --glass: #16181d;
-  --soft: #1c1f26;
-  --soft-2: #23262e;
-  --soft-3: #2c3038;
-  --line: #2a2e36;
-  --line-2: #343842;
-  --ink: #f3f3f4;
-  --ink-2: #d2d2d6;
-  --muted: #8d8d94;
-  --faint: #4e4e56;
-  --solid: #f3f3f4;
-  --on-solid: #121214;
-
-  --fx-track: #25252a;
-  --fx-track-in: #2d2d33;
-  --fx-hatch: #3d3d44;
-  --fx-dark: #2a2a31;
-
-  /* ---------- charts (dark steps, checked on the dark card) ---------- */
-  --c1: #d9524a;
-  --c2: #3987e5;
-  --c3: #199e70;
-  --c4: #9085e9;
-  --c5: #c98500;
-  --o1: #8e3a33;
-  --o2: #b14b42;
-  --o3: #d25e53;
-  --o4: #f0796d;
-  --o5: #f9a69c;
-  --ch-neutral: #55555d;
-  --ch-target: #a3a3ab;
-  --ch-grid: #26262b;
-
-  /* ---------- dock ---------- */
-  --dock-1: #1c1f26;
-  --dock-2: #16181d;
-  --dock-3: #101113;
-
-  /* ---------- effects ---------- */
-  --burst-3: #ffeeea;
-  --glow-edge: color-mix(in srgb, var(--brand-light) 55%, transparent);
-  --glow-wash: color-mix(in srgb, var(--brand-light) 5%, transparent);
+  --soft: #22262e;
+  --soft-2: #2a2f38;
+  --line: #313640;
+  --ink: #f4f5f7;
+  --ink-soft: #d7dbe3;
+  --muted: #b4bac4;
+  --faint: #8e96a3;
+  --solid: #f4f5f7;
+  --on-solid: #101113;
+  --shadow: none;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --pending-bg: #3a2e14;
+  --pending-ink: #ffd27a;
+  --approved-bg: #163039;
+  --approved-ink: #b7e6f3;
+  --booked-bg: #163224;
+  --booked-ink: #b6ebc9;
+  --onsite-bg: #2a2744;
+  --onsite-ink: #d5d0ff;
+  --enroute-bg: #3a2a1c;
+  --enroute-ink: #ffd0a8;
+  --done-bg: #262a31;
+  --done-ink: #c5cbd4;
+  --confirm: #b6ebc9;
 }
 
-/* real spring curves where the browser can draw them */
-@supports (animation-timing-function: linear(0, 1)) {
-  [data-design='jet'] {
-    --spring-soft: linear(0, 0.052, 0.173, 0.326, 0.482, 0.626, 0.749, 0.847, 0.92, 0.972, 1.007, 1.027, 1.036, 1.038, 1.036, 1.031, 1.025, 1.019, 1.014, 1.009, 1.006, 1.003, 1.001, 1, 0.999, 0.999, 1);
-    --spring-pop: linear(0, 0.059, 0.21, 0.414, 0.635, 0.845, 1.021, 1.153, 1.236, 1.272, 1.269, 1.236, 1.185, 1.125, 1.065, 1.012, 0.971, 0.943, 0.928, 0.925, 0.931, 0.943, 0.959, 0.976, 0.991, 1.004, 1.013, 1.019, 1.021, 1.02, 1.017, 1.013, 1.009, 1.004, 1, 0.997, 0.995, 0.994, 0.994, 0.995, 1);
-  }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+}
+
+html.liquid-switching *,
+html.liquid-switching *::before,
+html.liquid-switching *::after {
+  transition: none !important;
+}
+
+html.theme-fade,
+html.theme-fade * {
+  transition: background-color 0.45s ease, color 0.45s ease, border-color 0.45s ease !important;
 }
