@@ -4,6 +4,8 @@ import { useReducedMotion } from "../useReducedMotion";
 const SPACING = 52;
 const STEP = SPACING / 6;
 const LINE_W = 1.4;
+const A_FAR = 0.175;
+const A_NEAR = 0.22;
 const SIGMA = 228;
 const SIGMA_D = 255;
 const PINCH = 0.56;
@@ -75,31 +77,31 @@ export function GravityWell() {
 
     const draw = (now: number) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = "#FFFFFF";
+      ctx.fillStyle = "#101113";
       ctx.fillRect(0, 0, width, height);
 
       const sx = pos.x;
       const sy = pos.y;
       if (!reduced) {
         const tint = ctx.createRadialGradient(sx, sy, 0, sx, sy, 1.55 * SIGMA);
-        tint.addColorStop(0, "rgba(15, 23, 42, 0.045)");
-        tint.addColorStop(0.28, "rgba(15, 23, 42, 0.024)");
-        tint.addColorStop(0.62, "rgba(15, 23, 42, 0.008)");
-        tint.addColorStop(1, "rgba(15, 23, 42, 0)");
+        tint.addColorStop(0, "rgba(222, 232, 255, 0.10)");
+        tint.addColorStop(0.28, "rgba(222, 232, 255, 0.058)");
+        tint.addColorStop(0.62, "rgba(222, 232, 255, 0.018)");
+        tint.addColorStop(1, "rgba(222, 232, 255, 0)");
         ctx.fillStyle = tint;
         ctx.fillRect(0, 0, width, height);
       }
 
       const reach = 3 * SIGMA;
       if (reduced) {
-        ctx.strokeStyle = "rgba(15, 23, 42, 0.09)";
+        ctx.strokeStyle = `rgba(255, 255, 255, ${A_FAR})`;
       } else {
         const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, reach);
         for (let i = 0; i <= 10; i += 1) {
           const f = i / 10;
           const dist = f * reach;
-          const alpha = 0.075 + 0.175 * Math.exp(-(dist * dist) / (2 * SIGMA * SIGMA));
-          grad.addColorStop(f, `rgba(15, 23, 42, ${alpha.toFixed(4)})`);
+          const alpha = A_FAR + A_NEAR * Math.exp(-(dist * dist) / (2 * SIGMA * SIGMA));
+          grad.addColorStop(f, `rgba(255, 255, 255, ${alpha.toFixed(4)})`);
         }
         ctx.strokeStyle = grad;
       }

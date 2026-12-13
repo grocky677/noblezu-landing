@@ -10,7 +10,7 @@ type LineStep = {
   min: number;
   max: number;
 };
-type WrapStep = { kind: "wrap"; clip: string; min: number; max: number };
+type WrapStep = { kind: "wrap"; id: string; who: "agent"; text: string; clip: string; min: number; max: number };
 type MarkStep = { kind: "intake" | "item" | "total" | "owner" | "approve" | "approved" | "messenger" | "delivered"; min: number };
 type Step = LineStep | WrapStep | MarkStep;
 
@@ -20,7 +20,7 @@ const LINES: readonly LineStep[] = [
     id: "agent-1",
     who: "agent",
     clip: "/audio/agent-1.mp3",
-    text: "Hey, I'm Jet's intake agent. Point your camera at the unit and tell me what's going on.",
+    text: "Hey, I'm Jet's Visual Intake Agent. Point your camera at the unit and tell me what's going on.",
     min: 3400,
     max: 12000,
   },
@@ -38,7 +38,7 @@ const LINES: readonly LineStep[] = [
     id: "agent-2",
     who: "agent",
     clip: "/audio/agent-2.mp3",
-    text: "Got it — I can see the frosted suction line and the fan motor isn't turning. Give me two seconds to price that out for you.",
+    text: "Got it. I can see the frosted suction line and the fan motor isn't turning. I'm putting together a free estimate for you now and sending it to the owner for approval.",
     min: 4600,
     max: 14000,
   },
@@ -71,6 +71,9 @@ const STEPS: readonly Step[] = [
   { kind: "messenger", min: 420 },
   {
     kind: "wrap",
+    id: "agent-3",
+    who: "agent",
+    text: "Good news. The owner just approved your official quote, and I texted it straight to your phone so you can book a time.",
     clip: "/audio/agent-3.mp3",
     min: 4800,
     max: 14000,
@@ -646,7 +649,10 @@ export function MockCall({ onSeen }: Props) {
     seekLine(cursor + 1);
   };
 
-  const lines = STEPS.filter((step, index): step is LineStep => step.kind === "line" && index <= stepIndex);
+  const lines = STEPS.filter(
+    (step, index): step is LineStep | WrapStep =>
+      index <= stepIndex && (step.kind === "line" || step.kind === "wrap"),
+  );
   const itemCount = STEPS.filter((step, index) => step.kind === "item" && index <= stepIndex).length;
   const showQuote = stepIndex >= INTAKE;
   const showTotal = stepIndex >= TOTAL;
@@ -665,7 +671,7 @@ export function MockCall({ onSeen }: Props) {
         Live FaceTime AI visual intake call
       </h2>
       <div className="phone" ref={phoneRef} data-testid="phone">
-        <img className="phone-feed" src="/furnace.jpg" alt="" />
+        <img className="phone-feed" src="/assets/frozen-ac-condenser.jpg" alt="" />
         <div className="phone-scrim" aria-hidden="true" />
         <div className="reticle" aria-hidden="true" />
         <div className="call-head">
@@ -744,8 +750,8 @@ export function MockCall({ onSeen }: Props) {
           </div>
           {showQuote ? (
             <article className="stage" data-testid="quote-stage" aria-labelledby="quote-heading">
-              <p className="stage-kicker">AI Quoting Agent</p>
-              <h3 id="quote-heading">Reading the intake</h3>
+              <p className="stage-kicker">Free estimate</p>
+              <h3 id="quote-heading">A free estimate, not a final quote</h3>
               <p className="signals">Frosted suction line · Fan motor seized</p>
               <ul className="quote-items">
                 {ITEMS.slice(0, itemCount).map(([name, price]) => (
@@ -757,27 +763,28 @@ export function MockCall({ onSeen }: Props) {
               </ul>
               {showTotal ? (
                 <div className="estimate" data-testid="estimate">
-                  <p className="estimate-name">Capacitor & Fan Motor Service</p>
+                  <p className="estimate-name">Free estimate · Capacitor & fan motor</p>
                   <p className="estimate-price">$485 – $620</p>
+                  <p className="stage-status">The homeowner waits here. This is not the official quote yet.</p>
                 </div>
               ) : null}
             </article>
           ) : null}
           {showOwner ? (
             <article className="stage" data-testid="owner-stage" aria-labelledby="owner-heading">
-              <p className="stage-kicker">Owner Approval</p>
-              <h3 id="owner-heading">Capacitor & Fan Motor Service</h3>
+              <p className="stage-kicker">Owner approval</p>
+              <h3 id="owner-heading">Official quote, from the desk</h3>
               <p className="estimate-price estimate-price-sm">$485 – $620</p>
               {showApproved ? (
                 <p className="approved" data-testid="owner-approved">
                   <CheckIcon />
-                  Owner Approved ✓
+                  Owner approved the official quote
                 </p>
               ) : (
                 <>
-                  <p className="stage-status">Sent to Owner · Approval Required</p>
+                  <p className="stage-status">The homeowner waits while the owner reviews and approves the official quote.</p>
                   <button type="button" className="approve" data-testid="approve-quote" onClick={onApprove}>
-                    Approve & Send Quote
+                    Approve official quote
                   </button>
                 </>
               )}
@@ -785,13 +792,13 @@ export function MockCall({ onSeen }: Props) {
           ) : null}
           {showMessenger ? (
             <article className="stage" data-testid="messenger-stage" aria-labelledby="messenger-heading">
-              <p className="stage-kicker">Lead Messenger</p>
-              <h3 id="messenger-heading">Quote sent to the customer</h3>
+              <p className="stage-kicker">Text to the homeowner</p>
+              <h3 id="messenger-heading">Official quote texted</h3>
               <p className="message" data-testid="call-sms">
-                Capacitor & Fan Motor Service — $485 to $620. Approved. Reply to book a time.
+                Official quote approved — $485 to $620. Booking link sent straight to the homeowner’s phone.
               </p>
               <p className={showDelivered ? "receipt is-in" : "receipt"} data-testid="delivery-receipt">
-                {showDelivered ? "Sent · Delivered" : "Sent"}
+                {showDelivered ? "Texted · Delivered" : "Texting the quote"}
               </p>
             </article>
           ) : null}

@@ -13,14 +13,14 @@ export function LivePreview() {
             lines={[{ text: "A real sample." }, { text: "Press play.", italic: true }]}
           />
           <p className="lede">
-            This is the sample HVAC call that already lived on this page, with the original voice clips. The
-            customer shows a unit that stopped spinning. The agent reads the frost, prices the work, and waits for
-            the owner before anything is sent.
+            Jet starts with a free estimate, not an unapproved final quote. The homeowner waits while the owner
+            reviews and approves the official quote from their desk. Once it is approved, Jet texts the official
+            quote and a booking link straight to the homeowner’s phone.
           </p>
           <ul className="quiet-list">
-            <li>Voice stays off until you turn it on.</li>
-            <li>The line items in the sample quote are an illustration, not a customer’s invoice.</li>
-            <li>Approve the quote yourself. The messenger does not send it first.</li>
+            <li>First, a free estimate from the live video call.</li>
+            <li>Then the owner approves the official quote from the desk.</li>
+            <li>Then Jet texts the official quote and booking link. Voice stays off until you turn it on.</li>
           </ul>
         </Reveal>
         <div className="intake-demo">

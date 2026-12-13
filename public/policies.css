@@ -5,7 +5,7 @@
   --quiet: #71717a;
   --line: #27272a;
   --line-soft: #1f1f1f;
-  --bg: #000000;
+  --bg: #101113;
   --sans: Inter, "Segoe UI", system-ui, sans-serif;
 }
 
@@ -51,7 +51,7 @@ a:hover { color: var(--muted); }
   left: 1rem;
   top: 1rem;
   transform: translateY(-160%);
-  background: #000000;
+  background: #101113;
   color: #ffffff;
   border: 1px solid var(--line);
   padding: 0.5rem 0.75rem;
@@ -67,7 +67,7 @@ a:hover { color: var(--muted); }
 
 header.top {
   border-bottom: 1px solid var(--line-soft);
-  background: #000000;
+  background: #101113;
 }
 
 header.top .wrap {
@@ -204,7 +204,7 @@ body.has-consent-banner {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem 1.25rem;
-  background: #000000;
+  background: #101113;
   border: 0;
   border-top: 1px solid var(--line);
   border-radius: 0;
@@ -227,7 +227,7 @@ body.has-consent-banner {
   min-height: 44px;
   border-radius: 0;
   border: 1px solid var(--line);
-  background: #000000;
+  background: #101113;
   color: #ffffff;
   padding: 0.45rem 0.75rem;
   letter-spacing: 0;
@@ -253,7 +253,7 @@ body.has-consent-banner {
 
 .modal {
   width: min(34rem, 100%);
-  background: #000000;
+  background: #101113;
   border: 1px solid var(--line);
   border-radius: 0;
   padding: 1.25rem;
@@ -272,7 +272,7 @@ body.has-consent-banner {
   border-radius: 0;
   padding: 0.85rem 1rem;
   margin: 0.7rem 0;
-  background: #000000;
+  background: #101113;
   color: var(--muted);
 }
 

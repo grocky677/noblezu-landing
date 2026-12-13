@@ -130,7 +130,7 @@
     if (!read()) showBanner();
   }
 
-  window.NoblezuConsent = { open: openModal };
+  window.JetConsent = { open: openModal };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
   else boot();
 })();

@@ -1,22 +1,37 @@
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../useReducedMotion";
 
-const BANDS = 64;
 const IMG_W = 1280;
 const IMG_H = 720;
 const PLINTH_X = 640;
 const PLINTH_Y = 472;
 
+const PARTS = [
+  { id: 0, num: "All", title: "All Parts", body: "Full furnace overview" },
+  { id: 1, num: "01", title: "Supply Plenum", body: "Top ductwork transition & airflow sizing" },
+  { id: 2, num: "02", title: "Burner Chamber", body: "Upper louvered door, ignition & sight glass" },
+  { id: 3, num: "03", title: "Blower Assembly", body: "Lower compartment & squirrel-cage fan motor" },
+  { id: 4, num: "04", title: "Return & Filter Rack", body: "Side return drop, gas line & cabinet footprint" },
+] as const;
+
+const YAW_FOR = [0, 0.28, 0.02, 0.1, 0.52];
+
 const VERT = `#version 300 es
 layout(location=0) in vec4 aFurnace;
 layout(location=1) in vec4 aCondenser;
+layout(location=2) in float aPart;
 uniform float uMorph;
 uniform float uTime;
 uniform vec2 uPlinth;
 uniform vec2 uRes;
 uniform float uScale;
-uniform vec2 uTrail[16];
-uniform float uWeight[16];
+uniform vec3 uPointerWorld;
+uniform vec2 uPointerVel;
+uniform float uPointerActive;
+uniform vec4 uWake[8];
+uniform vec4 uPartW;
+uniform float uPartAll;
+uniform float uYawBias;
 uniform float uMirror;
 uniform float uGlow;
 uniform float uDpr;
@@ -33,40 +48,67 @@ void main() {
   float m = smoothstep(0.0, 1.0, uMorph);
   vec3 p = mix(aFurnace.xyz, aCondenser.xyz, m);
   float ao = mix(aFurnace.w, aCondenser.w, m);
-  float yaw = sin(uTime * 0.55) * 0.16;
+  float yaw = sin(uTime * 0.55) * 0.1 + uYawBias;
   float cy = cos(yaw);
   float sy = sin(yaw);
   p.xz = mat2(cy, sy, -sy, cy) * p.xz;
 
   float id = float(gl_VertexID);
   float grain = fract(sin(id * 12.9898) * 43758.5453);
-  if (grain < 0.01) {
-    p.y += sin(uTime * 0.85 + id) * 0.045;
-    p.x += cos(uTime * 0.62 + id * 0.17) * 0.03;
+  if (grain < 0.008) {
+    p.y += sin(uTime * 0.85 + id) * 0.02;
   }
 
-  vec2 screen = uPlinth + vec2(p.x, -p.y) * uScale;
-  vec2 pull = vec2(0.0);
-  for (int i = 0; i < 16; i++) {
-    vec2 d = screen - uTrail[i];
-    float inf = exp(-dot(d, d) / (2.0 * 96.0 * 96.0)) * uWeight[i];
-    pull += (vec2(-d.y, d.x) * 1.35 + d * 0.72) * inf;
-  }
-  float mag = length(pull);
-  vec3 cn = curl(p * 3.1 + vec3(uTime * 0.22, 0.0, uTime * 0.09));
-  float kick = mag / max(uScale, 1.0);
-  p.x += pull.x * 7.5 / max(uScale, 1.0) + cn.x * kick * 18.0;
-  p.z += cn.z * kick * 14.0;
-  p.y += -pull.y * 5.5 / max(uScale, 1.0) + cn.y * kick * 10.0;
+  float zone = uPartAll;
+  if (aPart > 0.5 && aPart < 1.5) zone = max(zone, uPartW.x);
+  else if (aPart < 2.5) zone = max(zone, uPartW.y);
+  else if (aPart < 3.5) zone = max(zone, uPartW.z);
+  else if (aPart < 4.5) zone = max(zone, uPartW.w);
+  float morphFade = 1.0 - smoothstep(0.2, 0.85, m);
+  float lit = mix(1.0, mix(0.28, 1.72, zone), morphFade);
+  ao *= lit;
 
-  float py = p.y;
+  vec3 view = p;
+  float glow = 0.0;
+  if (uMirror < 0.5) {
+    vec2 dxy = view.xy - uPointerWorld.xy;
+    float dist2 = dot(dxy, dxy);
+    float fall = exp(-dist2 / (2.0 * 0.42 * 0.42));
+    float speed = length(uPointerVel);
+    float motion = smoothstep(0.03, 0.4, speed);
+    float inf = fall * uPointerActive * motion;
+    vec2 away = dist2 > 1e-6 ? dxy * inversesqrt(dist2) : vec2(0.0);
+    vec2 tang = vec2(-uPointerVel.y, uPointerVel.x);
+    float tangLen = length(tang);
+    vec2 swirl = tangLen > 1e-4 ? tang / tangLen : vec2(0.0);
+    vec2 push = away * inf * 0.58 + swirl * inf * 0.78;
+    vec3 cn = curl(view * 3.1 + vec3(uTime * 0.22, 0.0, uTime * 0.09));
+    push += cn.xy * inf * 0.22;
+    float ribbon = 0.0;
+    for (int i = 0; i < 8; i++) {
+      vec2 wd = view.xy - uWake[i].xy;
+      float wf = exp(-dot(wd, wd) / (2.0 * 0.28 * 0.28)) * uWake[i].w;
+      vec2 wdir = dot(wd, wd) > 1e-6 ? normalize(wd) : away;
+      vec2 wakeDir = length(uWake[i].xy) > 0.001 ? normalize(vec2(uPointerVel.x, uPointerVel.y) + wdir * 0.15) : swirl;
+      push += (wdir * 0.22 + wakeDir * 0.34) * wf * uPointerActive;
+      ribbon += wf;
+    }
+    float plen = length(push);
+    if (plen > 0.55) push *= 0.55 / plen;
+    view.xy += push;
+    view.z += inf * 0.08;
+    glow = clamp(inf * 4.2 + ribbon * 1.35, 0.0, 2.4);
+  }
+
+  float py = view.y;
   if (uMirror > 0.5) py = -p.y * 0.1;
-  vec2 sp = uPlinth + vec2(p.x, -py) * uScale;
+  vec2 sp = uPlinth + vec2(uMirror > 0.5 ? p.x : view.x, -py) * uScale;
   gl_Position = vec4(sp.x / uRes.x * 2.0 - 1.0, 1.0 - sp.y / uRes.y * 2.0, 0.0, 1.0);
-  float size = (2.05 + ao * 1.55) * uGlow;
-  gl_PointSize = clamp(size * uDpr, 1.1, 12.0);
+  float size = (1.05 + ao * 0.72) * uGlow * mix(1.0, mix(0.82, 1.12, zone), morphFade);
+  size *= 1.0 + glow * 0.85;
+  gl_PointSize = clamp(size * uDpr, 0.7, 6.5);
   vAo = ao;
-  vGlow = mag;
+  vGlow = glow + zone * morphFade * 0.18;
 }
 `;
 
@@ -84,8 +126,9 @@ void main() {
   float core = exp(-r * 11.0);
   float halo = exp(-r * 2.4);
   float light = (0.35 + 0.65 * vAo) * (core * 0.9 + halo * 0.45);
-  light *= 1.0 + vGlow * 0.15;
-  vec3 color = mix(vec3(0.78, 0.86, 1.0), vec3(1.0, 0.97, 0.92), vAo);
+  light *= 1.0 + vGlow * 1.65;
+  vec3 color = mix(vec3(0.78, 0.86, 1.0), vec3(1.0, 0.98, 0.94), clamp(vAo, 0.0, 1.0));
+  color += vec3(0.18, 0.22, 0.28) * vGlow;
   if (uMirror > 0.5) {
     frag = vec4(color * light, light * uAlpha * 0.28 * (1.0 - r));
   } else {
@@ -154,130 +197,222 @@ function rand(i: number) {
   return x - Math.floor(x);
 }
 
-type Point = { x: number; y: number; z: number; ao: number };
-
-function resample(raw: Point[], count: number) {
-  const bins: Point[][] = Array.from({ length: BANDS }, () => []);
-  const y0 = 0;
-  const y1 = 1.78;
-  for (const point of raw) {
-    let band = Math.floor(((point.y - y0) / (y1 - y0)) * BANDS);
-    if (band < 0) band = 0;
-    if (band >= BANDS) band = BANDS - 1;
-    bins[band].push(point);
-  }
-  for (const bin of bins) bin.sort((a, b) => a.x - b.x || a.z - b.z);
-  let nearest = bins.find((bin) => bin.length > 0) ?? [{ x: 0, y: 0.4, z: 0, ao: 0.5 }];
-  for (let band = 0; band < BANDS; band += 1) {
-    if (bins[band].length) nearest = bins[band];
-    else bins[band] = nearest;
-  }
-  nearest = bins[BANDS - 1];
-  for (let band = BANDS - 1; band >= 0; band -= 1) {
-    if (bins[band].length) nearest = bins[band];
-    else bins[band] = nearest;
-  }
-  const per = Math.max(8, Math.floor(count / BANDS));
-  const data = new Float32Array(BANDS * per * 4);
-  let offset = 0;
-  for (let band = 0; band < BANDS; band += 1) {
-    const bin = bins[band];
-    for (let i = 0; i < per; i += 1) {
-      const point = bin[Math.min(bin.length - 1, Math.floor((i / per) * bin.length))];
-      data[offset++] = point.x;
-      data[offset++] = point.y;
-      data[offset++] = point.z;
-      data[offset++] = point.ao;
-    }
-  }
-  return { data, count: BANDS * per };
-}
-
 function buildFurnace(count: number) {
-  const raw: Point[] = [];
-  const extra = Math.floor(count * 1.6);
-  for (let i = 0; i < extra; i += 1) {
-    const part = rand(i + 4);
-    const u = rand(i + 1);
-    const v = rand(i + 2);
+  const data = new Float32Array(count * 4);
+  const parts = new Float32Array(count);
+  const W = 0.4;
+  const ZF = 0.28;
+  const ZB = -0.22;
+  const H = 1.32;
+  const CH = 0.05;
+  const SEAM = 0.7;
+
+  for (let i = 0; i < count; i += 1) {
+    const a = rand(i + 4);
+    const b = rand(i + 11);
+    const c = rand(i + 29);
+    const d = rand(i + 53);
     let x = 0;
     let y = 0;
     let z = 0;
-    let ao = 0.7;
-    if (part < 0.58) {
-      const face = Math.floor(rand(i + 8) * 5);
-      const width = 0.46;
-      const depth = 0.34;
-      const height = 1.2;
+    let ao = 0.66;
+    let part = 2;
+
+    if (a < 0.22) {
+      const edge = Math.floor(b * 8);
+      if (edge < 4) {
+        y = c * H;
+        const j = (d - 0.5) * CH * 1.4;
+        const sx = edge % 2 === 0 ? -1 : 1;
+        const sz = edge < 2 ? 1 : -1;
+        x = sx * (W - CH * 0.5) - sx * j * 0.45;
+        z = (sz > 0 ? ZF : ZB) - sz * CH * 0.5 + sz * j * 0.45;
+        ao = 1;
+        part = y > H - 0.035 ? 1 : y < 0.04 ? 4 : y >= SEAM ? 2 : 3;
+      } else {
+        const around = b * 8 - edge;
+        const t = c;
+        y = edge === 4 ? SEAM : edge === 5 ? H : 0.02;
+        part = edge === 5 ? 1 : edge >= 6 ? 4 : 2;
+        ao = 0.98;
+        const side = Math.floor(t * 4);
+        const u = around;
+        if (side === 0) {
+          x = (u - 0.5) * (W - CH) * 2;
+          z = ZF;
+        } else if (side === 1) {
+          x = (u - 0.5) * (W - CH) * 2;
+          z = ZB;
+        } else if (side === 2) {
+          x = -W;
+          z = ZB + u * (ZF - ZB);
+        } else {
+          x = W;
+          z = ZB + u * (ZF - ZB);
+        }
+        y += (d - 0.5) * 0.012;
+      }
+    } else if (a < 0.4) {
+      y = SEAM + 0.04 + b * (H - SEAM - 0.08);
+      x = (c - 0.5) * 0.62;
+      z = ZF + 0.012;
+      part = 2;
+      ao = 0.72;
+      const slat = Math.floor(b * 7);
+      const slatY = 0.8 + slat * 0.06;
+      if (d < 0.62) {
+        y = slatY + (c - 0.5) * 0.012;
+        x = (b - 0.5) * 0.52;
+        ao = 0.96;
+      } else if (d < 0.78) {
+        const ang = b * Math.PI * 2;
+        const rad = 0.03 + c * 0.02;
+        x = 0.2 + Math.cos(ang) * rad;
+        y = 1.08 + Math.sin(ang) * rad;
+        z = ZF + 0.02;
+        ao = 1;
+      } else if (d < 0.9) {
+        x = -0.05 + b * 0.16;
+        y = 0.78;
+        z = ZF + 0.034;
+        ao = 0.9;
+      }
+    } else if (a < 0.58) {
+      part = 3;
+      y = 0.06 + b * (SEAM - 0.12);
+      x = (c - 0.5) * 0.64;
+      z = ZF + 0.004;
+      ao = 0.6;
+      const nearFrame = b < 0.08 || b > 0.92 || c < 0.08 || c > 0.92;
+      if (nearFrame) ao = 0.95;
+      if (d < 0.42) {
+        const ang = b * Math.PI * 2;
+        const rad = 0.05 + c * 0.12;
+        x = Math.cos(ang) * rad;
+        y = 0.36 + Math.sin(ang) * rad * 0.92;
+        z = ZF - 0.015;
+        ao = d < 0.12 ? 0.55 : 0.88;
+        if (Math.abs(Math.sin(ang * 3.0)) < 0.18) {
+          const blade = 0.02 + c * 0.13;
+          x = Math.cos(ang) * blade;
+          y = 0.36 + Math.sin(ang) * blade * 0.2;
+          ao = 0.8;
+        }
+      }
+    } else if (a < 0.78) {
+      part = 1;
+      const k = b;
+      y = H + k * 0.5;
+      const narrow = smoothstepish(k);
+      const halfX = 0.3 * (1.0 - narrow) + 0.1 * narrow;
+      const halfZ = 0.16 * (1.0 - narrow) + 0.055 * narrow;
+      const z0 = -0.08;
+      const face = Math.floor(c * 5);
+      ao = face === 4 ? 0.7 : 0.94;
       if (face === 0) {
-        x = (u - 0.5) * width * 2;
-        y = v * height;
-        z = depth;
+        x = (d - 0.5) * halfX * 2;
+        z = z0 + halfZ;
       } else if (face === 1) {
-        x = (u - 0.5) * width * 2;
-        y = v * height;
-        z = -depth;
+        x = (d - 0.5) * halfX * 2;
+        z = z0 - halfZ;
       } else if (face === 2) {
-        x = -width;
-        y = v * height;
-        z = (u - 0.5) * depth * 2;
+        x = -halfX;
+        z = z0 + (d - 0.5) * halfZ * 2;
       } else if (face === 3) {
-        x = width;
-        y = v * height;
-        z = (u - 0.5) * depth * 2;
+        x = halfX;
+        z = z0 + (d - 0.5) * halfZ * 2;
       } else {
-        x = (u - 0.5) * width * 2;
-        y = height;
-        z = (v - 0.5) * depth * 2;
+        x = (d - 0.5) * halfX * 1.4;
+        z = z0 + (c - 0.5) * halfZ;
+        y = H + 0.5;
       }
-      if (face === 0 && y < 0.3 && Math.sin(y * 86) > 0.15) continue;
-      const dx = x;
-      const dy = y - 0.78;
-      if (face === 0 && dx * dx + dy * dy < 0.011) continue;
-      ao = 0.42 + 0.5 * (y / height) + (face === 0 ? 0.12 : 0);
-      if (Math.abs(x) > width * 0.92 || y < 0.08) ao *= 0.72;
-    } else if (part < 0.76) {
-      const face = Math.floor(rand(i + 12) * 4);
-      const width = 0.52;
-      const depth = 0.28;
-      y = 1.2 + v * 0.28;
-      if (face === 0) {
-        x = (u - 0.5) * width * 2;
-        z = depth;
-      } else if (face === 1) {
-        x = (u - 0.5) * width * 2;
-        z = -depth;
-      } else if (face === 2) {
-        x = -width;
-        z = (u - 0.5) * depth * 2;
-      } else {
-        x = width;
-        z = (u - 0.5) * depth * 2;
+      if (d > 0.72 && k > 0.15) {
+        const pipe = c > 0.5 ? 0.22 : 0.1;
+        const ang = b * Math.PI * 2;
+        const rad = c > 0.5 ? 0.028 : 0.04;
+        x = pipe + Math.cos(ang) * rad;
+        z = -0.16 + Math.sin(ang) * rad;
+        y = H + b * 0.52;
+        ao = 0.92;
       }
-      ao = 0.88;
-    } else if (part < 0.9) {
-      const angle = u * Math.PI * 2;
-      x = 0.6 + Math.cos(angle) * 0.07;
-      z = Math.sin(angle) * 0.07;
-      y = 0.7 + v * 1.02;
-      ao = 0.62 + 0.35 * Math.max(0, Math.cos(angle));
     } else {
-      const angle = u * Math.PI * 2;
-      const radius = 0.1 + v * 0.025;
-      x = Math.cos(angle) * radius;
-      y = 0.78 + Math.sin(angle) * radius * 0.72;
-      z = 0.35;
-      ao = 0.96;
+      part = 4;
+      if (b < 0.46) {
+        x = -W - 0.02 - c * 0.26;
+        y = 0.14 + d * 0.66;
+        z = -0.04 + (b / 0.46) * 0.2 - 0.02;
+        ao = 0.78;
+        const onOuter = c > 0.82;
+        const inSlot = y > 0.28 && y < 0.58 && z > -0.01 && z < 0.12;
+        if (onOuter && inSlot) {
+          const edgeSlot = y < 0.32 || y > 0.54 || z < 0.01 || z > 0.09;
+          if (!edgeSlot) {
+            x = -W - 0.2;
+            z = 0.04;
+            ao = 0.35;
+          } else ao = 1;
+        }
+      } else if (b < 0.72) {
+        const ang = c * Math.PI * 2;
+        x = W + 0.09 + Math.cos(ang) * 0.02;
+        z = 0.02 + Math.sin(ang) * 0.02;
+        y = 0.16 + d * 0.46;
+        ao = 0.9;
+        if (d > 0.45 && d < 0.62) {
+          x = W + 0.09 + (c - 0.5) * 0.09;
+          y = 0.4;
+          z = 0.02;
+          ao = 1;
+        }
+      } else if (b < 0.88) {
+        const side = Math.floor(c * 4);
+        y = d * H;
+        part = y >= SEAM ? 2 : 3;
+        ao = 0.58;
+        if (side === 0) {
+          x = -W + CH * 0.2;
+          z = ZB + c * (ZF - ZB);
+        } else if (side === 1) {
+          x = W - CH * 0.2;
+          z = ZB + (1 - c) * (ZF - ZB);
+        } else if (side === 2) {
+          x = (c - 0.5) * W * 1.7;
+          z = ZB;
+        } else {
+          x = (d - 0.5) * (W - CH) * 2;
+          y = b * H;
+          z = ZF - 0.01;
+          part = y >= SEAM ? 2 : 3;
+          ao = 0.5;
+        }
+      } else {
+        const ang = c * Math.PI * 2;
+        x = Math.cos(ang) * (W + 0.02);
+        z = -0.02 + Math.sin(ang) * 0.2;
+        y = 0.012 + d * 0.02;
+        ao = 0.84;
+        part = 4;
+      }
     }
-    raw.push({ x, y, z, ao });
+
+    const o = i * 4;
+    data[o] = x;
+    data[o + 1] = y;
+    data[o + 2] = z;
+    data[o + 3] = ao;
+    parts[i] = part;
   }
-  return resample(raw, count);
+  return { data, parts, count };
+}
+
+function smoothstepish(k: number) {
+  const t = Math.min(1, Math.max(0, (k - 0.22) / 0.78));
+  return t * t * (3 - 2 * t);
 }
 
 function buildCondenser(count: number) {
-  const raw: Point[] = [];
-  const extra = Math.floor(count * 1.6);
-  for (let i = 0; i < extra; i += 1) {
+  const data = new Float32Array(count * 4);
+  for (let i = 0; i < count; i += 1) {
     const part = rand(i + 5);
     const u = rand(i + 2);
     const v = rand(i + 3);
@@ -285,17 +420,15 @@ function buildCondenser(count: number) {
     let y = 0;
     let z = 0;
     let ao = 0.75;
-    if (part < 0.72) {
+    if (part < 0.74) {
       const angle = u * Math.PI * 2;
-      const radius = 0.5;
       const oct = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
       const blend = 0.72 + 0.28 * Math.cos((angle - oct) * 4);
-      x = Math.cos(angle) * radius * blend;
-      z = Math.sin(angle) * radius * blend;
+      x = Math.cos(angle) * 0.5 * blend;
+      z = Math.sin(angle) * 0.5 * blend;
       y = v * 0.96;
-      const louver = Math.sin(y * 70);
-      if (louver > 0.55) continue;
-      ao = 0.5 + 0.4 * Math.max(0, Math.cos(angle)) + (louver < -0.2 ? 0.1 : 0);
+      ao = 0.5 + 0.4 * Math.max(0, Math.cos(angle));
+      if (Math.sin(y * 70) > 0.35) y += 0.006;
     } else if (part < 0.9) {
       const ring = Math.floor(u * 5);
       const angle = v * Math.PI * 2;
@@ -310,13 +443,14 @@ function buildCondenser(count: number) {
       y = 0.42 + Math.sin(t * 6.0) * 0.04;
       z = 0.18;
       ao = 0.8;
-      raw.push({ x, y, z, ao });
-      raw.push({ x: x * 0.2, y: y + 0.16, z: -0.22, ao: 0.74 });
-      continue;
     }
-    raw.push({ x, y, z, ao });
+    const o = i * 4;
+    data[o] = x;
+    data[o + 1] = y;
+    data[o + 2] = z;
+    data[o + 3] = ao;
   }
-  return resample(raw, count);
+  return { data, count };
 }
 
 function coverPoint(boxW: number, boxH: number) {
@@ -340,11 +474,15 @@ function particleBudget() {
 export function ParticleArchive() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
+  const lockRef = useRef(0);
   const reduced = useReducedMotion();
   const [mode, setMode] = useState(0);
+  const [part, setPart] = useState(0);
   const [label, setLabel] = useState("FURNACE");
   const modeRef = useRef(0);
+  const partRef = useRef(0);
   modeRef.current = mode;
+  partRef.current = part;
 
   useEffect(() => {
     setLabel(mode === 0 ? "FURNACE" : "CONDENSER");
@@ -408,24 +546,30 @@ export function ParticleArchive() {
 
     const buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    const packed = new Float32Array(count * 8);
+    const packed = new Float32Array(count * 9);
     for (let i = 0; i < count; i += 1) {
-      packed.set(furnace.data.subarray(i * 4, i * 4 + 4), i * 8);
-      packed.set(condenser.data.subarray(i * 4, i * 4 + 4), i * 8 + 4);
+      packed.set(furnace.data.subarray(i * 4, i * 4 + 4), i * 9);
+      packed.set(condenser.data.subarray(i * 4, i * 4 + 4), i * 9 + 4);
+      packed[i * 9 + 8] = furnace.parts[i];
     }
     gl.bufferData(gl.ARRAY_BUFFER, packed, gl.STATIC_DRAW);
+
+    const bindSculpture = () => {
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 36, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 36, 16);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 36, 32);
+    };
     gl.useProgram(program);
-    gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
-    gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
+    bindSculpture();
 
     const quad = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, quad);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
 
-    const trail = new Float32Array(32);
-    const weights = new Float32Array(16);
     let width = 1;
     let height = 1;
     let dpr = 1;
@@ -433,12 +577,28 @@ export function ParticleArchive() {
     let plinthY = 0;
     let modelScale = 180;
     let morph = 0;
+    let yaw = 0;
     let alive = true;
     let visible = false;
     let raf = 0;
     let last = performance.now();
     let logged = false;
-    const pointer = { x: 0, y: 0, inside: false };
+    const pointer = {
+      hot: false,
+      active: 0,
+      mx: 0,
+      my: 0,
+      mz: 0.28,
+      vx: 0,
+      vy: 0,
+      svx: 0,
+      svy: 0,
+      t: 0,
+      seen: false,
+    };
+    const wake = new Float32Array(32);
+    const partW = [0, 0, 0, 0];
+    let partAllS = 1;
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -451,29 +611,57 @@ export function ParticleArchive() {
       const spot = coverPoint(width, height);
       plinthX = spot.x;
       plinthY = spot.y;
-      modelScale = Math.min(width, height) * (width < 700 ? 0.28 : 0.32);
+      modelScale = Math.min(width, height) * (width < 700 ? 0.238 : 0.272);
     };
 
-    const onMove = (event: PointerEvent) => {
+    const track = (event: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
-      const x = event.clientX - rect.left;
-      const y = event.clientY - rect.top;
-      pointer.inside = x >= 0 && y >= 0 && x <= rect.width && y <= rect.height;
-      pointer.x = x;
-      pointer.y = y;
-      if (!pointer.inside) return;
-      let speed = 0;
-      const prevX = trail[0];
-      const prevY = trail[1];
-      if (weights[0] > 0) speed = Math.hypot(x - prevX, y - prevY);
-      for (let i = 15; i > 0; i -= 1) {
-        trail[i * 2] = trail[(i - 1) * 2];
-        trail[i * 2 + 1] = trail[(i - 1) * 2 + 1];
-        weights[i] = weights[i - 1] * 0.86;
+      const ndcX = ((event.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+      const ndcY = -(((event.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1);
+      const inside =
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom;
+      pointer.hot = inside;
+      if (!inside) return;
+      const screenX = ((ndcX + 1) * 0.5) * rect.width;
+      const screenY = ((1 - ndcY) * 0.5) * rect.height;
+      const mx = (screenX - plinthX) / Math.max(modelScale, 1);
+      const my = (plinthY - screenY) / Math.max(modelScale, 1);
+      const now = performance.now();
+      const dt = (now - pointer.t) / 1000;
+      if (!pointer.seen || dt > 0.08) {
+        pointer.vx = 0;
+        pointer.vy = 0;
+      } else if (dt > 0) {
+        pointer.vx = (mx - pointer.mx) / dt;
+        pointer.vy = (my - pointer.my) / dt;
+        const speed = Math.hypot(pointer.vx, pointer.vy);
+        if (speed > 14) {
+          pointer.vx *= 14 / speed;
+          pointer.vy *= 14 / speed;
+        }
+        for (let i = 7; i > 0; i -= 1) {
+          wake[i * 4] = wake[(i - 1) * 4];
+          wake[i * 4 + 1] = wake[(i - 1) * 4 + 1];
+          wake[i * 4 + 2] = wake[(i - 1) * 4 + 2];
+          wake[i * 4 + 3] = wake[(i - 1) * 4 + 3] * 0.92;
+        }
+        wake[0] = mx;
+        wake[1] = my;
+        wake[2] = 0.28;
+        wake[3] = Math.min(1, speed / 0.35);
       }
-      trail[0] = x;
-      trail[1] = y;
-      weights[0] = Math.min(1, speed / 18);
+      pointer.mx = mx;
+      pointer.my = my;
+      pointer.mz = 0.28;
+      pointer.t = now;
+      pointer.seen = true;
+    };
+
+    const onLeave = () => {
+      pointer.hot = false;
     };
 
     const draw = (now: number) => {
@@ -482,7 +670,22 @@ export function ParticleArchive() {
       const target = modeRef.current;
       if (reduced) morph = target;
       else morph += (target - morph) * (1 - Math.exp(-dt * 3.2));
-      for (let i = 0; i < 16; i += 1) weights[i] *= reduced ? 0 : 0.985;
+      const yawTarget = target === 1 ? 0 : YAW_FOR[partRef.current] ?? 0;
+      yaw += (yawTarget - yaw) * (1 - Math.exp(-dt * 2.6));
+      const want = partRef.current;
+      for (let i = 0; i < 4; i += 1) {
+        const goal = want === i + 1 ? 1 : 0;
+        partW[i] += (goal - partW[i]) * (1 - Math.exp(-dt * 4.5));
+      }
+      partAllS += ((want === 0 ? 1 : 0) - partAllS) * (1 - Math.exp(-dt * 4.5));
+      pointer.active += ((pointer.hot ? 1 : 0) - pointer.active) * (1 - Math.exp(-dt * 10));
+      pointer.svx += (pointer.vx - pointer.svx) * (1 - Math.exp(-dt * 16));
+      pointer.svy += (pointer.vy - pointer.svy) * (1 - Math.exp(-dt * 16));
+      const decay = Math.exp(-dt * (pointer.hot ? 1.6 : 7));
+      pointer.vx *= decay;
+      pointer.vy *= decay;
+      const wakeDecay = Math.exp(-dt * 1.35);
+      for (let i = 0; i < 8; i += 1) wake[i * 4 + 3] *= wakeDecay;
 
       gl.clearColor(0, 0, 0, 0);
       gl.clear(gl.COLOR_BUFFER_BIT);
@@ -500,32 +703,33 @@ export function ParticleArchive() {
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       gl.useProgram(program);
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.enableVertexAttribArray(0);
-      gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 32, 0);
-      gl.enableVertexAttribArray(1);
-      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 32, 16);
+      bindSculpture();
       gl.uniform1f(gl.getUniformLocation(program, "uMorph"), morph);
       gl.uniform1f(gl.getUniformLocation(program, "uTime"), reduced ? 0 : now / 1000);
       gl.uniform2f(gl.getUniformLocation(program, "uPlinth"), plinthX, plinthY);
       gl.uniform2f(gl.getUniformLocation(program, "uRes"), width, height);
       gl.uniform1f(gl.getUniformLocation(program, "uScale"), modelScale);
       gl.uniform1f(gl.getUniformLocation(program, "uDpr"), dpr);
-      gl.uniform2fv(gl.getUniformLocation(program, "uTrail"), trail);
-      gl.uniform1fv(gl.getUniformLocation(program, "uWeight"), weights);
+      gl.uniform3f(gl.getUniformLocation(program, "uPointerWorld"), pointer.mx, pointer.my, pointer.mz);
+      gl.uniform2f(gl.getUniformLocation(program, "uPointerVel"), reduced ? 0 : pointer.svx, reduced ? 0 : pointer.svy);
+      gl.uniform1f(gl.getUniformLocation(program, "uPointerActive"), reduced ? 0 : pointer.active);
+      gl.uniform4fv(gl.getUniformLocation(program, "uWake[0]"), wake);
+      gl.uniform4f(gl.getUniformLocation(program, "uPartW"), partW[0], partW[1], partW[2], partW[3]);
+      gl.uniform1f(gl.getUniformLocation(program, "uPartAll"), partAllS);
+      gl.uniform1f(gl.getUniformLocation(program, "uYawBias"), yaw);
 
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       gl.uniform1f(gl.getUniformLocation(program, "uMirror"), 1);
-      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 1.15 : 1.35);
-      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.18);
+      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 0.85 : 0.95);
+      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.12);
       gl.drawArrays(gl.POINTS, 0, count);
 
       gl.uniform1f(gl.getUniformLocation(program, "uMirror"), 0);
-      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 2.7 : 3.2);
-      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.28);
+      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 1.35 : 1.55);
+      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.16);
       gl.drawArrays(gl.POINTS, 0, count);
-      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 1.65 : 1.35);
-      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 1.0);
+      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 0.92 : 0.82);
+      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.72);
       gl.drawArrays(gl.POINTS, 0, count);
 
       if (!logged) {
@@ -571,36 +775,35 @@ export function ParticleArchive() {
       { rootMargin: "40px" },
     );
     visibility.observe(section);
-    window.addEventListener("pointermove", onMove, { passive: true });
+    section.addEventListener("pointermove", track);
+    section.addEventListener("pointerleave", onLeave);
+    window.addEventListener("pointermove", track, { passive: true });
     if (reduced) draw(0);
 
-    let pillLock = 0;
-    const onPill = () => {
-      pillLock = performance.now();
-    };
-    section.querySelectorAll(".archive-pills button").forEach((button) => {
-      button.addEventListener("click", onPill);
-    });
     const onScroll = () => {
-      if (reduced || performance.now() - pillLock < 1400) return;
+      if (reduced || performance.now() - lockRef.current < 1600) return;
       const rect = section.getBoundingClientRect();
-      if (rect.bottom < 0 || rect.top > window.innerHeight) return;
-      const passed = (window.innerHeight * 0.5 - rect.top) / Math.max(rect.height, 1);
-      const next = passed > 0.58 ? 1 : 0;
-      setMode((current) => (current === next ? current : next));
+      if (rect.bottom < 80 || rect.top > window.innerHeight - 80) return;
+      const passed = (window.innerHeight * 0.46 - rect.top) / Math.max(rect.height, 1);
+      let next = 0;
+      if (passed > 0.8) next = 4;
+      else if (passed > 0.62) next = 3;
+      else if (passed > 0.44) next = 2;
+      else if (passed > 0.24) next = 1;
+      setPart((current) => (current === next ? current : next));
     };
     window.addEventListener("scroll", onScroll, { passive: true });
+    onScroll();
 
     return () => {
       alive = false;
       window.cancelAnimationFrame(raf);
       resizeObserver.disconnect();
       visibility.disconnect();
-      window.removeEventListener("pointermove", onMove);
+      section.removeEventListener("pointermove", track);
+      section.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("pointermove", track);
       window.removeEventListener("scroll", onScroll);
-      section.querySelectorAll(".archive-pills button").forEach((button) => {
-        button.removeEventListener("click", onPill);
-      });
       gl.deleteProgram(program);
       gl.deleteProgram(shadow);
       gl.deleteProgram(dust);
@@ -609,25 +812,64 @@ export function ParticleArchive() {
     };
   }, [reduced]);
 
+  const pickPart = (id: number) => {
+    lockRef.current = performance.now();
+    setPart(id);
+    if (mode !== 0) setMode(0);
+  };
+
+  const pickMode = (next: number) => {
+    lockRef.current = performance.now();
+    setMode(next);
+  };
+
+  const activePart = PARTS[part] ?? PARTS[0];
+
   return (
     <section className="archive" id="archive" ref={sectionRef} aria-labelledby="archive-heading" data-testid="archive">
       <img className="archive-photo" src="/assets/gallery.jpg" alt="" />
-      <canvas ref={canvasRef} className="archive-canvas" />
+      <canvas ref={canvasRef} className="archive-canvas" data-testid="archive-canvas" />
       <div className="archive-hud">
         <p className="archive-brand">JET · VISUAL ARCHIVE</p>
-        <p className="archive-hint">01 / 02 · DRAG OR MORPH</p>
+        <p className="archive-hint">DRAG ACROSS THE FURNACE</p>
         <h2 id="archive-heading" className="sr-only">
           Jet visual engine, {label === "FURNACE" ? "HVAC furnace" : "AC condenser"}
         </h2>
-        <p className="archive-callout" key={label}>
-          <span>{label}</span>
-          <i />
-        </p>
+        <aside className="parts-rail" aria-label="Furnace parts">
+          {PARTS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={part === item.id && mode === 0 ? "is-on" : ""}
+              aria-pressed={part === item.id && mode === 0}
+              onClick={() => pickPart(item.id)}
+            >
+              <span>{item.num}</span>
+              <span>
+                <strong>{item.title}</strong>
+                <em>{item.body}</em>
+              </span>
+            </button>
+          ))}
+        </aside>
+        {mode === 0 && part > 0 ? (
+          <p className={`part-callout part-callout-${part}`} key={activePart.id}>
+            <i />
+            <span>
+              {activePart.num} {activePart.title}
+            </span>
+          </p>
+        ) : (
+          <p className="archive-callout" key={label}>
+            <span>{label}</span>
+            <i />
+          </p>
+        )}
         <div className="archive-pills" role="tablist" aria-label="Sculpture">
-          <button type="button" role="tab" aria-selected={mode === 0} className={mode === 0 ? "is-on" : ""} onClick={() => setMode(0)}>
+          <button type="button" role="tab" aria-selected={mode === 0} className={mode === 0 ? "is-on" : ""} onClick={() => pickMode(0)}>
             01 Furnace
           </button>
-          <button type="button" role="tab" aria-selected={mode === 1} className={mode === 1 ? "is-on" : ""} onClick={() => setMode(1)}>
+          <button type="button" role="tab" aria-selected={mode === 1} className={mode === 1 ? "is-on" : ""} onClick={() => pickMode(1)}>
             02 Condenser
           </button>
         </div>
