@@ -73,38 +73,40 @@ void main() {
   if (uMirror < 0.5) {
     vec2 dxy = view.xy - uPointerWorld.xy;
     float dist2 = dot(dxy, dxy);
-    float fall = exp(-dist2 / (2.0 * 0.2 * 0.2));
+    float fall = exp(-dist2 / (2.0 * 0.42 * 0.42));
     float speed = length(uPointerVel);
-    float motion = smoothstep(0.05, 0.7, speed);
+    float motion = smoothstep(0.03, 0.4, speed);
     float inf = fall * uPointerActive * motion;
     vec2 away = dist2 > 1e-6 ? dxy * inversesqrt(dist2) : vec2(0.0);
     vec2 tang = vec2(-uPointerVel.y, uPointerVel.x);
     float tangLen = length(tang);
     vec2 swirl = tangLen > 1e-4 ? tang / tangLen : vec2(0.0);
-    vec2 push = away * inf * 0.16 + swirl * inf * 0.2;
+    vec2 push = away * inf * 0.58 + swirl * inf * 0.78;
     vec3 cn = curl(view * 3.1 + vec3(uTime * 0.22, 0.0, uTime * 0.09));
-    push += cn.xy * inf * 0.06;
+    push += cn.xy * inf * 0.22;
     float ribbon = 0.0;
     for (int i = 0; i < 8; i++) {
       vec2 wd = view.xy - uWake[i].xy;
-      float wf = exp(-dot(wd, wd) / (2.0 * 0.16 * 0.16)) * uWake[i].w;
+      float wf = exp(-dot(wd, wd) / (2.0 * 0.28 * 0.28)) * uWake[i].w;
       vec2 wdir = dot(wd, wd) > 1e-6 ? normalize(wd) : away;
-      push += (wdir * 0.07 + swirl * 0.05) * wf * uPointerActive;
+      vec2 wakeDir = length(uWake[i].xy) > 0.001 ? normalize(vec2(uPointerVel.x, uPointerVel.y) + wdir * 0.15) : swirl;
+      push += (wdir * 0.22 + wakeDir * 0.34) * wf * uPointerActive;
       ribbon += wf;
     }
     float plen = length(push);
-    if (plen > 0.11) push *= 0.11 / plen;
+    if (plen > 0.55) push *= 0.55 / plen;
     view.xy += push;
-    view.z += inf * 0.03;
-    glow = clamp(inf * 3.4 + ribbon * 0.8, 0.0, 2.0);
+    view.z += inf * 0.08;
+    glow = clamp(inf * 4.2 + ribbon * 1.35, 0.0, 2.4);
   }
 
   float py = view.y;
   if (uMirror > 0.5) py = -p.y * 0.1;
   vec2 sp = uPlinth + vec2(uMirror > 0.5 ? p.x : view.x, -py) * uScale;
   gl_Position = vec4(sp.x / uRes.x * 2.0 - 1.0, 1.0 - sp.y / uRes.y * 2.0, 0.0, 1.0);
-  float size = (2.05 + ao * 1.45) * uGlow * mix(1.0, mix(0.78, 1.22, zone), morphFade);
-  gl_PointSize = clamp(size * uDpr, 1.1, 14.0);
+  float size = (1.05 + ao * 0.72) * uGlow * mix(1.0, mix(0.82, 1.12, zone), morphFade);
+  size *= 1.0 + glow * 0.85;
+  gl_PointSize = clamp(size * uDpr, 0.7, 6.5);
   vAo = ao;
   vGlow = glow + zone * morphFade * 0.18;
 }
@@ -609,7 +611,7 @@ export function ParticleArchive() {
       const spot = coverPoint(width, height);
       plinthX = spot.x;
       plinthY = spot.y;
-      modelScale = Math.min(width, height) * (width < 700 ? 0.28 : 0.32);
+      modelScale = Math.min(width, height) * (width < 700 ? 0.238 : 0.272);
     };
 
     const track = (event: PointerEvent) => {
@@ -649,7 +651,7 @@ export function ParticleArchive() {
         wake[0] = mx;
         wake[1] = my;
         wake[2] = 0.28;
-        wake[3] = Math.min(1, speed / 0.8);
+        wake[3] = Math.min(1, speed / 0.35);
       }
       pointer.mx = mx;
       pointer.my = my;
@@ -682,7 +684,7 @@ export function ParticleArchive() {
       const decay = Math.exp(-dt * (pointer.hot ? 1.6 : 7));
       pointer.vx *= decay;
       pointer.vy *= decay;
-      const wakeDecay = Math.exp(-dt * 3.1);
+      const wakeDecay = Math.exp(-dt * 1.35);
       for (let i = 0; i < 8; i += 1) wake[i * 4 + 3] *= wakeDecay;
 
       gl.clearColor(0, 0, 0, 0);
@@ -718,16 +720,16 @@ export function ParticleArchive() {
 
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
       gl.uniform1f(gl.getUniformLocation(program, "uMirror"), 1);
-      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 1.15 : 1.35);
-      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.18);
+      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 0.85 : 0.95);
+      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.12);
       gl.drawArrays(gl.POINTS, 0, count);
 
       gl.uniform1f(gl.getUniformLocation(program, "uMirror"), 0);
-      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 2.7 : 3.2);
-      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.28);
+      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 1.35 : 1.55);
+      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.16);
       gl.drawArrays(gl.POINTS, 0, count);
-      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 1.65 : 1.35);
-      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 1.0);
+      gl.uniform1f(gl.getUniformLocation(program, "uGlow"), software ? 0.92 : 0.82);
+      gl.uniform1f(gl.getUniformLocation(program, "uAlpha"), 0.72);
       gl.drawArrays(gl.POINTS, 0, count);
 
       if (!logged) {

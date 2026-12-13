@@ -2725,17 +2725,14 @@ h3,
   margin-right: 0.26em;
   opacity: 0;
   transform: translateY(0.42em);
-  filter: blur(6px);
   transition:
     opacity 720ms var(--ease),
-    transform 720ms var(--ease),
-    filter 720ms var(--ease);
+    transform 720ms var(--ease);
 }
 
 .pop-heading.is-in .pop-word {
   opacity: 1;
   transform: none;
-  filter: none;
 }
 
 .pop-block > * {

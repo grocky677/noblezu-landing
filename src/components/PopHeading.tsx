@@ -33,7 +33,7 @@ export function PopHeading({ lines, id, className, as = "h2" }: HeadingProps) {
           observer.disconnect();
         }
       },
-      { threshold: 0.35, rootMargin: "0px 0px -8% 0px" },
+      { threshold: 0.05, rootMargin: "0px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
