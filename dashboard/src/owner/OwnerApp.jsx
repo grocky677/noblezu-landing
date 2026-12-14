@@ -205,6 +205,8 @@ function windowDetail(windowId) {
 
 function bookingBadge(submission) {
   const booking = submission?.booking
+  if (booking?.status === 'requested') return { kind: 'awaiting', text: 'Needs approval' }
+  if (booking?.status === 'proposed') return { kind: 'awaiting', text: 'Waiting on customer' }
   const booked = booking?.status === 'booked' && booking.date && parseBookingDate(booking.date)
   if (booked) {
     const day = bookingDayLabel(booking.date)

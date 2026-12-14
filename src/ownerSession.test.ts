@@ -20,8 +20,37 @@ describe("readOwnerSession", () => {
 
   it("sends a visitor with no session to /login", () => {
     const replace = vi.fn();
-    vi.stubGlobal("location", { replace, assign: vi.fn(), pathname: "/dashboard/", href: "http://localhost/dashboard/" });
+    vi.stubGlobal("location", { replace, assign: vi.fn(), pathname: "/dashboard/", href: "http://localhost/dashboard/", hash: "" });
     expect(requireOwnerSession()).toBe(false);
     expect(replace).toHaveBeenCalledWith("/login");
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps a booking email link through sign-in", () => {
+    const replace = vi.fn();
+    vi.stubGlobal("location", {
+      replace,
+      assign: vi.fn(),
+      pathname: "/dashboard/",
+      href: "http://localhost/dashboard/#/bookings?request=est_ada-1",
+      hash: "#/bookings?request=est_ada-1",
+    });
+    expect(requireOwnerSession()).toBe(false);
+    expect(replace).toHaveBeenCalledWith("/login#/bookings?request=est_ada-1");
+    vi.unstubAllGlobals();
+  });
+
+  it("does not carry an unrelated hash to the login page", () => {
+    const replace = vi.fn();
+    vi.stubGlobal("location", {
+      replace,
+      assign: vi.fn(),
+      pathname: "/dashboard/",
+      href: "http://localhost/dashboard/#https://evil.example",
+      hash: "#https://evil.example",
+    });
+    expect(requireOwnerSession()).toBe(false);
+    expect(replace).toHaveBeenCalledWith("/login");
+    vi.unstubAllGlobals();
   });
 });

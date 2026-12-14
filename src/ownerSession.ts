@@ -41,6 +41,57 @@ export function clearOwnerMemory(): void {
   memory = null;
 }
 
+const DASHBOARD_VIEWS = new Set([
+  "overview",
+  "reviews",
+  "recordings",
+  "bookings",
+  "appointments",
+  "clients",
+  "messages",
+  "calendar",
+  "agent",
+  "settings",
+  "settings/email",
+  "settings/hours",
+  "settings/followups",
+]);
+
+/**
+ * Owner alert emails use `/dashboard#/bookings?request=<id>`.
+ * Only that kind of hash is copied through sign-in. Anything else is dropped.
+ */
+export function safeDashboardHash(hash: string): string {
+  if (!hash.startsWith("#/") || hash.length > 180) return "";
+  const body = hash.slice(2);
+  const question = body.indexOf("?");
+  const path = question === -1 ? body : body.slice(0, question);
+  const query = question === -1 ? "" : body.slice(question + 1);
+  if (!DASHBOARD_VIEWS.has(path) || query.includes("#")) return "";
+  if (!query) return `#/${path}`;
+  const params = new URLSearchParams(query);
+  const request = params.get("request") || "";
+  if (request && /^[\w.-]{1,80}$/.test(request)) return `#/${path}?request=${encodeURIComponent(request)}`;
+  return `#/${path}`;
+}
+
+function pageHash(): string {
+  if (typeof window === "undefined") return "";
+  return window.location?.hash || "";
+}
+
+/** Login URL, keeping a dashboard deep link in the hash so sign-in can return to it. */
+export function loginHref(): string {
+  const hash = safeDashboardHash(pageHash());
+  return hash ? `/login${hash}` : "/login";
+}
+
+/** Dashboard URL after sign-in. A safe hash on the current page is kept. */
+export function dashboardHref(): string {
+  const hash = safeDashboardHash(pageHash());
+  return hash ? `/dashboard/${hash}` : "/dashboard/";
+}
+
 function remember(next: OwnerMemory): void {
   memory = next;
   try {
@@ -82,7 +133,7 @@ export async function submitOwnerLogin(
   const next = profileFrom(await response.json().catch(() => null), email);
   if (!next) return false;
   remember(next);
-  assign("/dashboard/");
+  assign(dashboardHref());
   return true;
 }
 
@@ -111,7 +162,7 @@ export async function bootOwnerDashboard(
 ): Promise<OwnerMemory | null> {
   const session = await loadOwnerSession(fetchImpl);
   if (!session) {
-    replace("/login");
+    replace(loginHref());
     return null;
   }
   return session;

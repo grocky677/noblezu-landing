@@ -27,6 +27,19 @@ describe("submitOwnerLogin", () => {
     expect(new Headers(init.headers).get("X-Jet-Session")).toBe("cookie");
   });
 
+  it("sends the owner back to the booking request from the email link", async () => {
+    vi.stubGlobal("location", {
+      hash: "#/bookings?request=est_ada",
+      pathname: "/login",
+      href: "http://localhost/login#/bookings?request=est_ada",
+    });
+    const fetchImpl = vi.fn(async () => jsonResponse(200, { ok: true, ownerId: "jet", ownerName: "Jet", email: "owner@example.test", csrfToken: "csrf-1" }));
+    const assign = vi.fn();
+    expect(await submitOwnerLogin("owner@example.test", "pw", assign, fetchImpl as unknown as typeof fetch)).toBe(true);
+    expect(assign).toHaveBeenCalledWith("/dashboard/#/bookings?request=est_ada");
+    vi.unstubAllGlobals();
+  });
+
   it("stores nothing on 401, 404, 500, or a network error", async () => {
     for (const status of [401, 404, 500]) {
       const fetchImpl = vi.fn(async () => jsonResponse(status, { error: "no" }));

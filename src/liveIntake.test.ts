@@ -13,6 +13,7 @@ import {
   patchEstimate,
   publishEstimate,
   releaseOwnerIntake,
+  fromDashboardEstimate,
   toDashboardEstimate,
   type Submission,
 } from "./liveIntake";
@@ -106,6 +107,27 @@ describe("owner calls never request ownerId=demo", () => {
     bindOwnerIntake({ ownerId: "demo", email: "a@example.test" });
     bindOwnerIntake({ token: "tok", ownerId: "demo" });
     expect(localStorage.getItem("jet_live_submissions_v1:demo")).toBeNull();
+  });
+});
+
+describe("booking statuses from the dashboard API", () => {
+  it("keeps requested and proposed visits", () => {
+    const requested = fromDashboardEstimate({
+      id: "est_ada",
+      status: "approved",
+      customerName: "Ada",
+      issueTitle: "No heat",
+      booking: { token: "tok", status: "requested", date: "2026-12-20", notes: "Gate code", history: [] },
+    });
+    expect(requested?.booking?.status).toBe("requested");
+    const proposed = fromDashboardEstimate({
+      id: "est_ada",
+      status: "approved",
+      customerName: "Ada",
+      issueTitle: "No heat",
+      booking: { token: "tok", status: "proposed", date: "2026-12-21", notes: "", history: [] },
+    });
+    expect(proposed?.booking?.status).toBe("proposed");
   });
 });
 
