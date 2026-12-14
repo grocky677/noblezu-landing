@@ -178,8 +178,10 @@ describe('OwnerApp delete, recover, and export', () => {
     HTMLAnchorElement.prototype.click.mockImplementation(function onClick() {
       downloads.push(this.download)
     })
+    window.history.replaceState(null, '', '/dashboard/#/settings')
     render(<OwnerApp />)
-    await screen.findByText('Pat Example')
+    await screen.findByTestId('settings-export')
+    expect(screen.queryByTestId('homeowner-quote-link')).toHaveAttribute('href', '/quote')
     await user.click(screen.getByTestId('export-csv'))
     await screen.findByText(/Downloaded jet-leads-owner-a-2026-12-14.csv/)
     const csvCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).includes('/export') && String(url).includes('format=csv'))
@@ -222,8 +224,9 @@ describe('OwnerApp delete, recover, and export', () => {
   it('clears the previous owner after sign out', async () => {
     sessionFor('owner-a')
     const user = userEvent.setup()
+    window.history.replaceState(null, '', '/dashboard/#/settings')
     const { unmount } = render(<OwnerApp />)
-    expect(await screen.findByText('Pat Example')).toBeInTheDocument()
+    expect(await screen.findByTestId('settings-export')).toBeInTheDocument()
     await user.click(screen.getByTestId('export-deleted'))
     expect(screen.getByTestId('export-deleted')).toBeChecked()
     await user.click(screen.getByTestId('sign-out'))
@@ -233,8 +236,9 @@ describe('OwnerApp delete, recover, and export', () => {
     unmount()
 
     sessionFor('owner-b')
+    window.history.replaceState(null, '', '/dashboard/#/settings')
     render(<OwnerApp />)
-    expect(await screen.findByText('Bea Example')).toBeInTheDocument()
+    expect(await screen.findByTestId('settings-export')).toBeInTheDocument()
     expect(screen.queryByText('Pat Example')).not.toBeInTheDocument()
     expect(within(screen.getByTestId('export-menu')).getByTestId('export-deleted')).not.toBeChecked()
   })

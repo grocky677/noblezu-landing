@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { clearOwnerSession, readOwnerSession, signOutAndLeave } from '../auth'
 import {
-  TRADES,
   adoptRemoteStatus,
   approveSubmission,
   bindOwnerIntake,
@@ -818,9 +817,6 @@ export default function OwnerApp() {
           ))}
         </nav>
         <div className="od-side-foot">
-          <a className="od-quote-link" href="/quote" target="_blank" rel="noreferrer" data-testid="homeowner-quote-link">
-            Homeowner quote link
-          </a>
           <button type="button" className="od-signout" data-testid="sign-out" onClick={signOut}>
             Sign out
           </button>
@@ -839,17 +835,6 @@ export default function OwnerApp() {
           </div>
           <div className="od-top-side">
             <p className="od-quiet">{profile.businessName || 'No business name yet'}</p>
-            <ExportMenu
-              includeLeads={includeLeads}
-              includeRecordings={includeRecordings}
-              includeDeleted={includeDeleted}
-              busy={exportBusy}
-              error={exportError}
-              onLeads={setIncludeLeads}
-              onRecordings={setIncludeRecordings}
-              onDeleted={setIncludeDeleted}
-              onDownload={downloadExport}
-            />
           </div>
         </header>
         <p className="od-sr" aria-live="polite" data-testid="live-status">
@@ -921,6 +906,19 @@ export default function OwnerApp() {
             profile={profile}
             onChange={updateProfile}
             onClear={() => askConfirm('clear', null)}
+            exportMenu={
+              <ExportMenu
+                includeLeads={includeLeads}
+                includeRecordings={includeRecordings}
+                includeDeleted={includeDeleted}
+                busy={exportBusy}
+                error={exportError}
+                onLeads={setIncludeLeads}
+                onRecordings={setIncludeRecordings}
+                onDeleted={setIncludeDeleted}
+                onDownload={downloadExport}
+              />
+            }
           />
         ) : null}
       </main>
@@ -1812,12 +1810,8 @@ function Calendar({ submissions }) {
   )
 }
 
-function Settings({ profile, onChange, onClear }) {
+function Settings({ profile, onChange, onClear, exportMenu }) {
   const set = (key, value) => onChange({ ...profile, [key]: value })
-  const toggleTrade = (trade) => {
-    const trades = TRADES.filter((item) => (item === trade ? !profile.trades.includes(trade) : profile.trades.includes(item)))
-    onChange({ ...profile, trades })
-  }
   return (
     <div className="od-settings">
       <section>
@@ -1841,17 +1835,6 @@ function Settings({ profile, onChange, onClear }) {
             <span>Email</span>
             <input value={profile.email} autoComplete="email" inputMode="email" onChange={(event) => set('email', event.target.value)} />
           </label>
-          <div className="od-field is-wide">
-            <span>Active Trades</span>
-            <div className="od-chips">
-              {TRADES.map((trade) => (
-                <label key={trade} className="od-chip">
-                  <input type="checkbox" checked={profile.trades.includes(trade)} onChange={() => toggleTrade(trade)} />
-                  {trade}
-                </label>
-              ))}
-            </div>
-          </div>
           <label className="od-field">
             <span>Default Labor Rate</span>
             <input
@@ -1866,6 +1849,21 @@ function Settings({ profile, onChange, onClear }) {
           </label>
         </div>
         <p className="od-hint">Saved on this device. New free estimates use this labor rate.</p>
+      </section>
+      <section data-testid="settings-export">
+        <header>
+          <h2>Export leads</h2>
+        </header>
+        {exportMenu}
+      </section>
+      <section data-testid="settings-links">
+        <header>
+          <h2>Links</h2>
+        </header>
+        <p className="od-hint">Share this link with homeowners so they can send a quote request.</p>
+        <a className="od-quote-link" href="/quote" target="_blank" rel="noreferrer" data-testid="homeowner-quote-link">
+          Homeowner quote link
+        </a>
       </section>
       <section>
         <header>
