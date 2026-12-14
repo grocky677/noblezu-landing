@@ -1086,9 +1086,30 @@ function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: u
     .catch(() => null);
 }
 
-export function publishEstimate(submission: Submission) {
-  const estimate = toDashboardEstimate(submission);
+export type PublicLeadFields = {
+  textConsent: boolean;
+  textConsentText: string;
+  recordingConsent: boolean;
+  hp_company_site: string;
+  formToken: string;
+};
+
+export function publishEstimate(submission: Submission, extras?: PublicLeadFields) {
+  const estimate: Record<string, unknown> = { ...toDashboardEstimate(submission) };
+  if (!scope.bound && extras) {
+    estimate.textConsent = extras.textConsent;
+    estimate.textConsentText = extras.textConsentText;
+    estimate.recordingConsent = extras.recordingConsent;
+    estimate.hp_company_site = extras.hp_company_site;
+    estimate.formToken = extras.formToken;
+  }
   return sendEstimate(VISUAL_INTAKE_API, "POST", estimate, scope.bound);
+}
+
+/** Saves a quote on this device after the server has accepted it. Does not post again. */
+export function rememberSubmission(submission: Submission) {
+  const next = [submission, ...getSubmissionsSnapshot().filter((item) => item.id !== submission.id)];
+  return persist(next);
 }
 
 export function patchEstimate(submission: Submission, options?: { sendNotification?: boolean }) {
