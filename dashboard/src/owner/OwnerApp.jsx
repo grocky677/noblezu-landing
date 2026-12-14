@@ -489,7 +489,7 @@ export default function OwnerApp() {
   const [confirm, setConfirm] = useState(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
   const session = readOwnerSession()
-  const ownerId = session?.ownerId || 'demo'
+  const ownerId = session?.ownerId || ''
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'dark'

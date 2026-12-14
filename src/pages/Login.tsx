@@ -1,14 +1,11 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { AUTH_LOGIN_URL } from "../ownerApi";
 import { RouteLink } from "../router";
 
-const SESSION_KEY = "jet_owner_session";
-const AUTH_URL = "https://visual-intake-demo.onrender.com/api/dashboard/auth/login";
-/** Existing demo desk only. Personal owners are checked by the intake API. */
-const DEMO_DIGEST = "374261ef47f4a78adf3ce20c1433c9c9b8c93c33a3a188d303d80c2cc493a2d4";
-
-function hex(buffer: ArrayBuffer) {
-  return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
+export const SESSION_KEY = "jet_owner_session";
+const AUTH_URL = AUTH_LOGIN_URL;
+const INVALID = "Invalid email or password.";
+const UNAVAILABLE = "Sign-in is unavailable, try again.";
 
 type LoginResponse = {
   ok?: unknown;
@@ -18,26 +15,59 @@ type LoginResponse = {
   email?: unknown;
 };
 
-function storeSession(session: { token?: string; ownerId: string; ownerName?: string; email: string }) {
-  localStorage.setItem(
-    SESSION_KEY,
-    JSON.stringify({
-      ...(session.token ? { token: session.token } : {}),
-      ownerId: session.ownerId,
-      ownerName: session.ownerName ?? "",
-      email: session.email,
-      loggedInAt: Date.now(),
-    }),
-  );
-  window.location.assign("/dashboard/");
+export function hasOwnerSession(raw: string | null) {
+  if (!raw) return false;
+  try {
+    const data = JSON.parse(raw) as { token?: unknown; ownerId?: unknown };
+    const token = typeof data?.token === "string" ? data.token.trim() : "";
+    const ownerId = typeof data?.ownerId === "string" ? data.ownerId.trim() : "";
+    return Boolean(token) && Boolean(ownerId) && ownerId.toLowerCase() !== "demo";
+  } catch {
+    return false;
+  }
 }
 
-async function matchesDemoLogin(normalizedEmail: string, password: string) {
-  const digest = await window.crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode("jet-owner-portal-v1:" + normalizedEmail + ":" + password),
-  );
-  return hex(digest) === DEMO_DIGEST;
+export async function signInOwner(
+  email: string,
+  password: string,
+  deps: { fetch?: typeof fetch; assign?: (href: string) => void; now?: () => number } = {},
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const fetchImpl = deps.fetch ?? fetch;
+  const assign = deps.assign ?? ((href: string) => window.location.assign(href));
+  const now = deps.now ?? Date.now;
+  const submittedEmail = email.trim();
+  try {
+    const response = await fetchImpl(AUTH_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: submittedEmail, password }),
+    });
+
+    if (response.status >= 500) return { ok: false, error: UNAVAILABLE };
+    if (response.status !== 200) return { ok: false, error: INVALID };
+
+    const data = (await response.json()) as LoginResponse;
+    const ownerId = typeof data.ownerId === "string" ? data.ownerId.trim() : "";
+    if (data?.ok !== true || typeof data.token !== "string" || !data.token || !ownerId || ownerId.toLowerCase() === "demo") {
+      return { ok: false, error: INVALID };
+    }
+    const ownerEmail = typeof data.email === "string" && data.email.trim() ? data.email.trim() : submittedEmail;
+    const ownerName = typeof data.ownerName === "string" ? data.ownerName : "";
+    localStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({
+        token: data.token,
+        ownerId,
+        ownerName,
+        email: ownerEmail,
+        loggedInAt: now(),
+      }),
+    );
+    assign("/dashboard/");
+    return { ok: true };
+  } catch {
+    return { ok: false, error: UNAVAILABLE };
+  }
 }
 
 export function Login() {
@@ -50,17 +80,8 @@ export function Login() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SESSION_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw) as { email?: unknown; token?: unknown };
-      const emailOk = typeof data?.email === "string" && data.email.trim();
-      const tokenOk = typeof data?.token === "string" && data.token;
-      if (emailOk || tokenOk) {
-        window.location.replace("/dashboard/");
-      }
-    } catch {
-      /* stay on the sign-in form */
+    if (hasOwnerSession(localStorage.getItem(SESSION_KEY))) {
+      window.location.replace("/dashboard/");
     }
   }, []);
 
@@ -68,50 +89,9 @@ export function Login() {
     event.preventDefault();
     setError("");
     setBusy(true);
-    const submittedEmail = email.trim();
-    const normalizedEmail = submittedEmail.toLowerCase();
-    try {
-      const response = await fetch(AUTH_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: submittedEmail, password }),
-      });
-
-      if (response.status === 200) {
-        const data = (await response.json()) as LoginResponse;
-        if (
-          data?.ok === true &&
-          typeof data.token === "string" &&
-          data.token &&
-          typeof data.ownerId === "string" &&
-          data.ownerId.trim()
-        ) {
-          const ownerEmail = typeof data.email === "string" && data.email.trim() ? data.email.trim() : submittedEmail;
-          const ownerName = typeof data.ownerName === "string" ? data.ownerName : "";
-          storeSession({
-            token: data.token,
-            ownerId: data.ownerId.trim(),
-            ownerName,
-            email: ownerEmail,
-          });
-          return;
-        }
-        setError("Invalid email or password.");
-        setBusy(false);
-        return;
-      }
-
-      // 401 rejects a personal account. 404 means the auth route is not deployed yet.
-      // Both leave the existing demo desk as the only local check.
-      if ((response.status === 401 || response.status === 404) && (await matchesDemoLogin(normalizedEmail, password))) {
-        storeSession({ ownerId: "demo", email: normalizedEmail });
-        return;
-      }
-
-      setError("Invalid email or password.");
-      setBusy(false);
-    } catch {
-      setError("Invalid email or password.");
+    const result = await signInOwner(email, password);
+    if (!result.ok) {
+      setError(result.error);
       setBusy(false);
     }
   }

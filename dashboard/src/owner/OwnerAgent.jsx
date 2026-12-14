@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-
-const AI_AGENT_API = 'https://visual-intake-demo.onrender.com/api/dashboard/ai-agent/chat'
+import { AI_AGENT_URL, ownerFetch } from '../../../src/ownerApi.ts'
 
 const STARTERS = [
   'How is my CRM looking right now?',
@@ -13,12 +12,16 @@ const OFFLINE =
   'The advisor is not available yet. The chat service may still be deploying, so this message was not answered. Your customer calls, quotes, and notifications were not changed.'
 
 function storageKey(ownerId) {
-  return `jet_owner_ai_chat_${ownerId || 'demo'}`
+  const id = typeof ownerId === 'string' ? ownerId.trim() : ''
+  if (!id || id.toLowerCase() === 'demo') return ''
+  return `jet_owner_ai_chat_${id}`
 }
 
 function readHistory(ownerId) {
+  const key = storageKey(ownerId)
+  if (!key) return []
   try {
-    const raw = localStorage.getItem(storageKey(ownerId))
+    const raw = localStorage.getItem(key)
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
@@ -53,8 +56,10 @@ function readHistory(ownerId) {
 }
 
 function writeHistory(ownerId, messages) {
+  const key = storageKey(ownerId)
+  if (!key) return
   try {
-    localStorage.setItem(storageKey(ownerId), JSON.stringify(messages))
+    localStorage.setItem(key, JSON.stringify(messages))
   } catch {
     /* private mode or a full disk — the open thread still stands */
   }
@@ -102,8 +107,9 @@ export default function OwnerAgent({ ownerId, token, ownerName, businessName, sn
   }
 
   const clear = () => {
+    const key = storageKey(ownerId)
     try {
-      localStorage.removeItem(storageKey(ownerId))
+      if (key) localStorage.removeItem(key)
     } catch {
       /* ignore */
     }
@@ -121,11 +127,10 @@ export default function OwnerAgent({ ownerId, token, ownerName, businessName, sn
     setError('')
     setPending(true)
     try {
-      const headers = { 'Content-Type': 'application/json' }
-      if (token) headers.Authorization = `Bearer ${token}`
-      const response = await fetch(`${AI_AGENT_API}?ownerId=${encodeURIComponent(ownerId || 'demo')}`, {
+      const response = await ownerFetch(AI_AGENT_URL, {
         method: 'POST',
-        headers,
+        token: token || undefined,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: history.map((item) => ({ role: item.role, content: item.content })),
           ownerName: ownerName?.trim() || '',

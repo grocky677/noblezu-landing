@@ -1,0 +1,120 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  VISUAL_INTAKE_API,
+  appendSubmission,
+  bindOwnerIntake,
+  cancelBooking,
+  createSubmission,
+  deleteRemoteEstimates,
+  deleteSubmission,
+  fetchRemoteEstimates,
+  patchEstimate,
+  publishEstimate,
+  releaseOwnerIntake,
+  toDashboardEstimate,
+  type Submission,
+} from "./liveIntake";
+
+function sample(): Submission {
+  return createSubmission({
+    trade: "HVAC",
+    name: "Pat Example",
+    phone: "5555550100",
+    email: "pat@example.test",
+    address: "1 Example Street",
+    equipment: "Furnace",
+    issue: "The furnace will not ignite at all.",
+    media: { kind: "none" },
+  });
+}
+
+function ok(body: unknown = { ok: true, estimates: [] }) {
+  return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
+}
+
+describe("public quote publish", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    releaseOwnerIntake();
+    vi.stubGlobal("fetch", vi.fn(async () => ok()));
+  });
+
+  it("posts the estimate contract with no ownerId", async () => {
+    const submission = sample();
+    appendSubmission(submission);
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe(VISUAL_INTAKE_API);
+    expect(String(url)).not.toContain("ownerId");
+    const body = JSON.parse(String(init?.body));
+    expect(body).toEqual(toDashboardEstimate(submission));
+    expect(body).not.toHaveProperty("ownerId");
+    expect(body).toMatchObject({
+      source: "quote",
+      trade: "HVAC",
+      customerName: "Pat Example",
+      phone: "5555550100",
+      email: "pat@example.test",
+      address: "1 Example Street",
+      status: "pending_approval",
+    });
+    const headers = new Headers(init?.headers);
+    expect(headers.get("Authorization")).toBeNull();
+  });
+});
+
+describe("owner calls never request ownerId=demo", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    releaseOwnerIntake();
+    vi.stubGlobal("fetch", vi.fn(async () => ok({ ok: true, estimates: [], estimate: null })));
+  });
+
+  it("keeps ownerId out of every intake request", async () => {
+    const submission = sample();
+    bindOwnerIntake({
+      token: "owner-token-test",
+      ownerId: "owner-bee",
+      ownerName: "Bee Example",
+      email: "bee@example.test",
+    });
+    await publishEstimate(submission);
+    await patchEstimate(submission);
+    deleteRemoteEstimates();
+    await deleteSubmission(submission.id);
+    await cancelBooking(submission.id, submission);
+    await fetchRemoteEstimates();
+
+    const calls = vi.mocked(fetch).mock.calls;
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [url, init] of calls) {
+      const target = String(url);
+      expect(target).not.toContain("ownerId");
+      expect(target).not.toContain("ownerId=demo");
+      const body = init?.body ? JSON.parse(String(init.body)) : {};
+      expect(body).not.toHaveProperty("ownerId");
+      const headers = new Headers(init?.headers);
+      if (headers.get("Authorization")) {
+        expect(headers.get("Authorization")).toBe("Bearer owner-token-test");
+      }
+    }
+  });
+
+  it("does not treat a demo or token-less session as an owner", () => {
+    bindOwnerIntake({ ownerId: "demo", email: "a@example.test" });
+    bindOwnerIntake({ token: "tok", ownerId: "demo" });
+    bindOwnerIntake({ token: "", ownerId: "owner-bee" });
+    expect(localStorage.getItem("jet_live_submissions_v1:demo")).toBeNull();
+  });
+});
+
+describe("liveIntake source", () => {
+  it("does not default an owner to demo", () => {
+    const source = readFileSync(path.join(process.cwd(), "src/liveIntake.ts"), "utf8");
+    expect(source).not.toContain("ownerId=demo");
+    expect(source).not.toContain('ownerId: "demo"');
+    expect(source).not.toContain("|| \"demo\"");
+  });
+});

@@ -3,18 +3,22 @@
  * Both apps are same-origin, so a submission written here shows up on `/dashboard/`.
  *
  * Storage:
- * - `jet_live_submissions_v1` — quote page and the demo owner (`ownerId=demo`)
- * - `jet_live_submissions_v1:<ownerId>` — any other signed-in owner
+ * - `jet_live_submissions_v1` — this browser's own /quote copy. It is not an owner inbox
+ *   and is not shown on another visitor's device.
+ * - `jet_live_submissions_v1:<ownerId>` — the signed-in owner's cache
  * - `jet_owner_profile` / `jet_owner_profile:<ownerId>` — settings, same split
  * - `BroadcastChannel('jet-live-intake')` — wake an already-open dashboard tab
  *
- * The public quote page never binds an owner, so it keeps writing the demo keys.
+ * A public /quote submit does not choose an owner. The server maps the calling site
+ * to a business. Signed-in calls send the session token and never an owner id.
  */
+
+import { ESTIMATES_URL, ownerFetch } from "./ownerApi";
 
 export const SUBMISSIONS_KEY = "jet_live_submissions_v1";
 export const PROFILE_KEY = "jet_owner_profile";
 export const CHANNEL_NAME = "jet-live-intake";
-export const VISUAL_INTAKE_API = "https://visual-intake-demo.onrender.com/api/dashboard/estimates";
+export const VISUAL_INTAKE_API = ESTIMATES_URL;
 
 export type OwnerSession = {
   token?: string;
@@ -25,21 +29,20 @@ export type OwnerSession = {
 
 const scope = {
   bound: false,
-  ownerId: "demo",
+  ownerId: "",
   token: "",
   ownerName: "",
   email: "",
 };
 
 function activeOwnerId() {
-  const ownerId = scope.ownerId.trim();
-  return ownerId || "demo";
+  return scope.ownerId.trim();
 }
 
-/** Demo keeps the original keys so `/quote` and the demo desk still share one inbox. */
+/** Unbound quote-page copies stay on the base key. A signed-in owner gets their own key. */
 function scopedStorageKey(base: string) {
   const ownerId = activeOwnerId();
-  if (!scope.bound || ownerId === "demo") return base;
+  if (!scope.bound || !ownerId) return base;
   return `${base}:${encodeURIComponent(ownerId)}`;
 }
 
@@ -52,11 +55,11 @@ function profileStorageKey() {
 }
 
 function estimatesCollectionUrl() {
-  return `${VISUAL_INTAKE_API}?ownerId=${encodeURIComponent(activeOwnerId())}`;
+  return VISUAL_INTAKE_API;
 }
 
 function estimateItemUrl(id: string) {
-  return `${VISUAL_INTAKE_API}/${encodeURIComponent(id)}?ownerId=${encodeURIComponent(activeOwnerId())}`;
+  return `${VISUAL_INTAKE_API}/${encodeURIComponent(id)}`;
 }
 
 export const TRADES = ["HVAC", "Plumbing", "Roofing", "Auto Detailing", "Home Services"] as const;
@@ -459,14 +462,32 @@ function reloadSnapshot() {
   notify();
 }
 
-/** Dashboard startup. The quote page does not call this, so its keys stay on the demo inbox. */
+function usableOwner(session?: OwnerSession | null) {
+  const ownerId = typeof session?.ownerId === "string" ? session.ownerId.trim() : "";
+  const token = typeof session?.token === "string" ? session.token.trim() : "";
+  if (!token || !ownerId || ownerId.toLowerCase() === "demo") return null;
+  return { ownerId, token };
+}
+
+/** Dashboard startup. The quote page does not call this, so a visitor copy stays on this device. */
 export function bindOwnerIntake(session?: OwnerSession | null) {
-  scope.bound = true;
-  scope.ownerId = typeof session?.ownerId === "string" && session.ownerId.trim() ? session.ownerId.trim() : "demo";
-  scope.token = typeof session?.token === "string" ? session.token : "";
-  scope.ownerName = typeof session?.ownerName === "string" ? session.ownerName : "";
-  scope.email = typeof session?.email === "string" ? session.email : "";
+  const usable = usableOwner(session);
+  scope.bound = Boolean(usable);
+  scope.ownerId = usable?.ownerId ?? "";
+  scope.token = usable?.token ?? "";
+  scope.ownerName = usable && typeof session?.ownerName === "string" ? session.ownerName : "";
+  scope.email = usable && typeof session?.email === "string" ? session.email : "";
+  if (!usable) {
+    snapshot = [];
+    notify();
+    return;
+  }
   reloadSnapshot();
+}
+
+/** Drop the in-memory list when the owner signs out or the session changes. */
+export function releaseOwnerIntake() {
+  bindOwnerIntake(null);
 }
 
 if (typeof window !== "undefined") {
@@ -1016,12 +1037,13 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
 function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, authorize = false): Promise<unknown> {
   if (typeof fetch !== "function") return Promise.resolve(null);
   const headers: Record<string, string> = {};
-  if (authorize && scope.token) headers.Authorization = `Bearer ${scope.token}`;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const init: RequestInit = { method };
-  if (Object.keys(headers).length > 0) init.headers = headers;
-  if (body !== undefined) init.body = JSON.stringify(body);
-  return fetch(url, init)
+  return ownerFetch(url, {
+    method,
+    token: authorize ? scope.token : undefined,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
     .then(async (response) => {
       const text = await response.text().catch(() => "");
       if (!response.ok) return null;
@@ -1037,11 +1059,7 @@ function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: u
 
 export function publishEstimate(submission: Submission) {
   const estimate = toDashboardEstimate(submission);
-  if (scope.bound) {
-    sendEstimate(VISUAL_INTAKE_API, "POST", { ...estimate, ownerId: activeOwnerId() }, true);
-    return;
-  }
-  sendEstimate(VISUAL_INTAKE_API, "POST", estimate);
+  return sendEstimate(VISUAL_INTAKE_API, "POST", estimate, scope.bound);
 }
 
 export function patchEstimate(submission: Submission, options?: { sendNotification?: boolean }) {
@@ -1052,7 +1070,6 @@ export function patchEstimate(submission: Submission, options?: { sendNotificati
     total: estimate.total,
     ownerNote: estimate.ownerNote,
     approvedAt: estimate.approvedAt,
-    ownerId: activeOwnerId(),
   };
   if (options?.sendNotification) {
     body.sendNotification = true;
@@ -1079,7 +1096,7 @@ export async function cancelBooking(id: string, fallback?: Submission): Promise<
   const payload = await sendEstimate(
     estimateItemUrl(id),
     "PATCH",
-    { booking: { status: "cancelled" }, ownerId: activeOwnerId() },
+    { booking: { status: "cancelled" } },
     true,
   );
   if (payload == null) return null;
@@ -1105,9 +1122,10 @@ export async function cancelBooking(id: string, fallback?: Submission): Promise<
 export async function fetchRemoteEstimates(): Promise<Submission[] | null> {
   if (typeof fetch !== "function") return null;
   try {
-    const headers: Record<string, string> = {};
-    if (scope.token) headers.Authorization = `Bearer ${scope.token}`;
-    const response = await fetch(estimatesCollectionUrl(), { cache: "no-store", headers });
+    const response = await ownerFetch(estimatesCollectionUrl(), {
+      cache: "no-store",
+      token: scope.token || undefined,
+    });
     if (!response.ok) return null;
     const data = (await response.json()) as { estimates?: unknown };
     if (!data || !Array.isArray(data.estimates)) return null;
@@ -1136,7 +1154,7 @@ function sanitizeProfile(value: Partial<OwnerProfile> | null | undefined): Owner
 }
 
 function freshProfile(): OwnerProfile {
-  const personal = scope.bound && activeOwnerId() !== "demo";
+  const personal = scope.bound && Boolean(activeOwnerId());
   return {
     ...DEFAULT_PROFILE,
     trades: [...DEFAULT_PROFILE.trades],
