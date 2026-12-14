@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { clearOwnerSession, readOwnerSession, signOutAndLeave } from '../auth'
 import {
   adoptRemoteStatus,
@@ -24,7 +24,9 @@ import {
   subscribeSubmissions,
 } from '../../../src/liveIntake.ts'
 import OwnerAgent from './OwnerAgent'
+import { OwnerBookings } from './OwnerBookings'
 import { OwnerAppointments, OwnerEmail, OwnerFollowups, OwnerHours } from './OwnerOffice'
+import { calendarSummary, loadCalendar } from './ownerOffice'
 import { safeMail, safeTel } from './safeLink'
 import './owner.css'
 
@@ -58,6 +60,12 @@ function viewFromHash() {
   const id = hashPath()
   if (id === 'settings' || id.startsWith('settings/')) return 'settings'
   return NAV.some((item) => item.id === id) ? id : 'overview'
+}
+
+function requestFromHash() {
+  const query = window.location.hash.split('?')[1] || ''
+  const value = new URLSearchParams(query).get('request') || ''
+  return /^[\w.-]{1,80}$/.test(value) ? value : ''
 }
 
 function settingsSection() {
@@ -506,6 +514,11 @@ export default function OwnerApp() {
   const [confirmBusy, setConfirmBusy] = useState(false)
   const [leadView, setLeadView] = useState('active')
   const [deletedError, setDeletedError] = useState('')
+  const [requestId, setRequestId] = useState(requestFromHash)
+  const [requestedCount, setRequestedCount] = useState(0)
+  const [toast, setToast] = useState('')
+  const [toastKey, setToastKey] = useState(0)
+  const requestedSeen = useRef(null)
   const [includeLeads, setIncludeLeads] = useState(true)
   const [includeRecordings, setIncludeRecordings] = useState(true)
   const [includeDeleted, setIncludeDeleted] = useState(false)
@@ -515,6 +528,7 @@ export default function OwnerApp() {
   const activeTabRef = useRef(null)
   const deletedTabRef = useRef(null)
   const sessionKey = `${session?.token || ''}|${session?.ownerId || ''}`
+  const seenSessionRef = useRef(sessionKey)
   const [seenSession, setSeenSession] = useState(sessionKey)
   if (seenSession !== sessionKey) {
     setSeenSession(sessionKey)
@@ -527,6 +541,8 @@ export default function OwnerApp() {
     setIncludeRecordings(true)
     setIncludeDeleted(false)
     setLeadView('active')
+    setRequestedCount(0)
+    setToast('')
   }
   const ownerId = session?.ownerId || ''
   const activeSubmissions = useMemo(
@@ -545,10 +561,25 @@ export default function OwnerApp() {
   }, [])
 
   useEffect(() => {
-    const onHash = () => setView(viewFromHash())
+    const onHash = () => {
+      setView(viewFromHash())
+      setRequestId(requestFromHash())
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
+
+  useEffect(() => {
+    if (!toast) return undefined
+    const timer = window.setTimeout(() => setToast(''), 6000)
+    return () => window.clearTimeout(timer)
+  }, [toast, toastKey])
+
+  useEffect(() => {
+    if (seenSessionRef.current === sessionKey) return
+    seenSessionRef.current = sessionKey
+    requestedSeen.current = null
+  }, [sessionKey])
 
   useEffect(() => {
     bindOwnerIntake(session)
@@ -587,7 +618,36 @@ export default function OwnerApp() {
 
   const pending = submissions.filter((item) => item.status === 'pending')
   const approved = submissions.filter((item) => item.status === 'approved' || item.status === 'booked')
-  const upcomingBookings = submissions.filter((item) => isUpcomingBooking(item))
+  const noteRequested = useCallback((summary) => {
+    const next = Math.max(0, Number(summary?.requested) || 0)
+    setRequestedCount(next)
+    if (requestedSeen.current != null && next > requestedSeen.current) {
+      setToast('New booking request')
+      setToastKey((key) => key + 1)
+    }
+    requestedSeen.current = next
+  }, [])
+
+  useEffect(() => {
+    if (view === 'bookings' || view === 'calendar') return undefined
+    let stopped = false
+    const pull = () => {
+      loadCalendar().then((result) => {
+        if (stopped || !result.ok) return
+        noteRequested(calendarSummary(result.body))
+      })
+    }
+    pull()
+    const timer = window.setInterval(pull, 60000)
+    const onFocus = () => pull()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      stopped = true
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [view, noteRequested])
+
   const open = [...submissions, ...deletedSubmissions].find((item) => item.id === openId) ?? null
   const titles = {
     overview: 'Overview',
@@ -812,7 +872,7 @@ export default function OwnerApp() {
               type="button"
               aria-current={view === item.id ? 'page' : undefined}
               onClick={() => go(item.id)}
-              data-testid={['reviews', 'recordings', 'bookings', 'appointments', 'agent', 'messages'].includes(item.id) ? `nav-${item.id}` : undefined}
+              data-testid={['reviews', 'recordings', 'bookings', 'appointments', 'calendar', 'agent', 'messages'].includes(item.id) ? `nav-${item.id}` : undefined}
             >
               {item.label}
               {item.id === 'reviews' && pending.length > 0 ? (
@@ -825,9 +885,9 @@ export default function OwnerApp() {
                   {submissions.length}
                 </span>
               ) : null}
-              {item.id === 'bookings' ? (
+              {item.id === 'bookings' && requestedCount > 0 ? (
                 <span className="od-count" data-testid="bookings-badge">
-                  {upcomingBookings.length}
+                  {requestedCount}
                 </span>
               ) : null}
             </button>
@@ -857,6 +917,11 @@ export default function OwnerApp() {
         <p className="od-sr" aria-live="polite" data-testid="live-status">
           {statusMessage}
         </p>
+        {toast ? (
+          <div className="od-toast" role="status" data-testid="booking-toast">
+            {toast}
+          </div>
+        ) : null}
         {banner ? (
           <div className="od-banner" role="status" data-testid="approval-banner">
             {banner.split('\n').map((line) => (
@@ -898,17 +963,35 @@ export default function OwnerApp() {
           />
         ) : null}
         {view === 'bookings' ? (
-          <Bookings
+          <OwnerBookings
+            mode="bookings"
             submissions={submissions}
+            requestId={requestId}
+            onCounts={noteRequested}
             onFinish={finishLead}
-            onCancel={(item) => askConfirm('cancel', item)}
             onViewRecording={viewRecording}
+            list={
+              <Bookings
+                submissions={submissions}
+                onFinish={finishLead}
+                onCancel={(item) => askConfirm('cancel', item)}
+                onViewRecording={viewRecording}
+              />
+            }
           />
         ) : null}
         {view === 'appointments' ? <OwnerAppointments /> : null}
         {view === 'clients' ? <Clients approved={approved} /> : null}
         {view === 'messages' ? <Messages submissions={submissions} profile={profile} /> : null}
-        {view === 'calendar' ? <Calendar submissions={approved} /> : null}
+        {view === 'calendar' ? (
+          <OwnerBookings
+            mode="calendar"
+            submissions={submissions}
+            onCounts={noteRequested}
+            onFinish={finishLead}
+            onViewRecording={viewRecording}
+          />
+        ) : null}
         {view === 'agent' ? (
           <OwnerAgent
             ownerId={ownerId}
@@ -1782,49 +1865,6 @@ function Messages({ submissions, profile }) {
         </section>
       ) : null}
     </div>
-  )
-}
-
-function Calendar({ submissions }) {
-  const start = startOfWeek(new Date())
-  const days = Array.from({ length: 7 }, (_, index) => addDays(start, index))
-  const jobs = submissions.filter((item) => item.scheduledFor)
-  return (
-    <section className="od-card">
-      <header>
-        <h2>Calendar</h2>
-        <span>This week</span>
-      </header>
-      {jobs.length === 0 ? (
-        <div className="od-empty">
-          <p>No booked jobs yet. Approve a quote and the visit is added to this calendar.</p>
-        </div>
-      ) : (
-        <div className="od-week">
-          {days.map((day) => {
-            const dayJobs = jobs.filter((item) => sameDay(item.scheduledFor, day))
-            const today = sameDay(day.toISOString(), new Date())
-            return (
-              <section key={day.toISOString()} className={today ? 'od-day is-today' : 'od-day'}>
-                <header>
-                  <span>{day.toLocaleDateString('en-US', { weekday: 'short' })}</span>
-                  <b>{day.getDate()}</b>
-                </header>
-                {dayJobs.map((item) => (
-                  <article key={item.id} className="od-job" data-testid="calendar-job">
-                    <span>{timeLabel(item.scheduledFor)}</span>
-                    <strong>{item.name}</strong>
-                    <small>
-                      {item.trade} · {money(quoteTotal(item))}
-                    </small>
-                  </article>
-                ))}
-              </section>
-            )
-          })}
-        </div>
-      )}
-    </section>
   )
 }
 

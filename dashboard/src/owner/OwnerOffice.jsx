@@ -289,6 +289,16 @@ export function OwnerHours() {
         <h2>Hours</h2>
       </header>
       <p className="od-hint">Customers book an exact time inside these hours. Closed days offer no appointments.</p>
+      {schedule ? (
+        <label className="od-check" data-testid="hours-approval">
+          <input
+            type="checkbox"
+            checked={schedule.requireBookingApproval !== false}
+            onChange={(event) => patch({ ...schedule, requireBookingApproval: event.target.checked })}
+          />
+          <span>Require approval for bookings. A customer holds the time until you approve it. Turn this off to confirm the visit as soon as they pick a time.</span>
+        </label>
+      ) : null}
       {!ready ? <p className="od-hint">Loading hours…</p> : null}
       {schedule ? (
         <form className="od-office" data-testid="hours-form" onSubmit={(event) => void save(event)}>
@@ -575,6 +585,13 @@ export function OwnerAppointments() {
         <h2>Appointments</h2>
         <span>{upcoming.length === 1 ? '1 upcoming' : `${upcoming.length} upcoming`}</span>
       </header>
+      <p className="od-hint">
+        Approve a request or see the week in{' '}
+        <a className="od-inline-link" href="#/bookings" data-testid="appointments-bookings-link">
+          Bookings
+        </a>
+        .
+      </p>
       {!ready ? <p className="od-hint">Loading appointments…</p> : null}
       {ready && upcoming.length === 0 ? (
         <div className="od-empty">

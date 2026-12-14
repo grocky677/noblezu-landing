@@ -244,6 +244,82 @@ describe('OwnerApp delete, recover, and export', () => {
   })
 })
 
+describe('booking approval text', () => {
+  beforeEach(() => {
+    sessionFor('owner-a')
+    window.history.replaceState(null, '', '/dashboard/#/bookings')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url) => {
+        const path = new URL(String(url)).pathname
+        if (path === '/api/dashboard/calendar') {
+          return json(200, {
+            timezone: 'America/New_York',
+            counts: { requested: 1, today: 0, thisWeek: 0, proposed: 0 },
+            visits: [
+              {
+                estimateId: 'est_xss',
+                customerName: '<img src=x onerror=alert(1)><script>alert(1)</script>',
+                email: 'javascript:alert(1)',
+                phone: 'javascript:alert(1)',
+                status: 'requested',
+                startAt: '2026-12-17T20:00:00.000Z',
+                endAt: '2026-12-17T21:00:00.000Z',
+                timeLabel: 'Thu 3:00 PM',
+                jobTitle: 'Drain',
+                address: '9 Elm Street',
+              },
+            ],
+          })
+        }
+        if (path === '/api/dashboard/office') {
+          return json(200, {
+            gmail: { status: 'connected', address: 'owner@example.com', attention: '' },
+            schedule: {
+              timezone: 'America/New_York',
+              slotMinutes: 60,
+              bufferMinutes: 0,
+              horizonDays: 30,
+              hours: {
+                sun: null,
+                mon: { open: '09:00', close: '17:00' },
+                tue: { open: '09:00', close: '17:00' },
+                wed: { open: '09:00', close: '17:00' },
+                thu: { open: '09:00', close: '17:00' },
+                fri: { open: '09:00', close: '17:00' },
+                sat: null,
+              },
+              blackouts: [],
+              quoteFollowups: true,
+              appointmentReminders: true,
+            },
+          })
+        }
+        if (path.endsWith('/slots')) return json(200, { slots: [] })
+        return json(200, { estimates: [] })
+      }),
+    )
+  })
+
+  afterEach(() => {
+    releaseOwnerIntake()
+    vi.unstubAllGlobals()
+  })
+
+  it('renders a visit name as text and refuses unsafe phone and email links', async () => {
+    render(<OwnerApp />)
+    const rows = await screen.findAllByText(/onerror=alert/)
+    expect(rows.length).toBeGreaterThan(0)
+    for (const row of rows) {
+      expect(row.innerHTML).not.toContain('<img')
+      expect(row.innerHTML).not.toContain('<script')
+    }
+    expect(document.body.innerHTML).not.toContain('href="javascript:')
+    expect(document.querySelector('a[href^="javascript:"]')).toBeNull()
+    expect(screen.queryByTestId('gmail-booking-hint')).not.toBeInTheDocument()
+  })
+})
+
 describe('offline delete', () => {
   it('marks deletedAt locally and keeps the lead', async () => {
     localStorage.clear()

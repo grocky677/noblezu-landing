@@ -61,8 +61,156 @@ export function visitWhen(visit) {
 export function visitStatusLabel(status) {
   if (status === 'booked') return 'Booked'
   if (status === 'cancelled') return 'Cancelled'
+  if (status === 'requested') return 'Needs approval'
+  if (status === 'proposed') return 'Waiting on customer'
   if (!status) return 'Pending'
   return String(status).slice(0, 40)
+}
+
+const DAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+
+export function addIsoDays(iso, count) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''))
+  if (!match) return ''
+  const utc = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  utc.setUTCDate(utc.getUTCDate() + count)
+  const year = utc.getUTCFullYear()
+  const month = String(utc.getUTCMonth() + 1).padStart(2, '0')
+  const day = String(utc.getUTCDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+export function weekdayIndex(iso) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ''))
+  if (!match) return -1
+  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))).getUTCDay()
+}
+
+export function startOfIsoWeek(iso) {
+  const index = weekdayIndex(iso)
+  if (index < 0) return ''
+  const mondayOffset = index === 0 ? -6 : 1 - index
+  return addIsoDays(iso, mondayOffset)
+}
+
+export function weekdayKeyFromIso(iso) {
+  const index = weekdayIndex(iso)
+  return index < 0 ? '' : DAY_KEYS[index]
+}
+
+export function dayKeyInZone(ms, timeZone) {
+  const zone = typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : 'America/New_York'
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(new Date(ms))
+    const pick = (type) => parts.find((part) => part.type === type)?.value || ''
+    const year = pick('year')
+    const month = pick('month')
+    const day = pick('day')
+    if (!year || !month || !day) return ''
+    return `${year}-${month}-${day}`
+  } catch {
+    return new Date(ms).toISOString().slice(0, 10)
+  }
+}
+
+export function minutesInZone(ms, timeZone) {
+  const zone = typeof timeZone === 'string' && timeZone.trim() ? timeZone.trim() : 'America/New_York'
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date(ms))
+    const pick = (type) => parts.find((part) => part.type === type)?.value || ''
+    let hour = Number(pick('hour'))
+    const minute = Number(pick('minute'))
+    if (hour === 24) hour = 0
+    if (!Number.isFinite(hour) || !Number.isFinite(minute)) return null
+    return hour * 60 + minute
+  } catch {
+    return null
+  }
+}
+
+function clockMinutes(value) {
+  const match = /^(\d{1,2}):(\d{2})$/.exec(String(value || '').trim())
+  if (!match) return null
+  const hour = Number(match[1])
+  const minute = Number(match[2])
+  if (hour > 23 || minute > 59) return null
+  return hour * 60 + minute
+}
+
+/** Open and close from the office schedule. Closed days stay closed. No hours means the grid is not ready. */
+export function gridFromSchedule(schedule) {
+  const hours = schedule?.hours
+  if (!hours || typeof hours !== 'object') return null
+  const closed = {}
+  let start = null
+  let end = null
+  for (const key of DAY_KEYS) {
+    const day = hours[key]
+    const open = day && typeof day === 'object' ? clockMinutes(day.open) : null
+    const close = day && typeof day === 'object' ? clockMinutes(day.close) : null
+    if (open == null || close == null || close <= open) {
+      closed[key] = true
+      continue
+    }
+    closed[key] = false
+    start = start == null ? open : Math.min(start, open)
+    end = end == null ? close : Math.max(end, close)
+  }
+  if (start == null || end == null) return { startMin: 9 * 60, endMin: 17 * 60, closed, ready: false }
+  return {
+    startMin: Math.floor(start / 60) * 60,
+    endMin: Math.ceil(end / 60) * 60,
+    closed,
+    ready: true,
+  }
+}
+
+/** Prefer the server counts. Older calendars that omit counts are totaled from the visits. */
+export function calendarSummary(body, now = Date.now()) {
+  const counts = body && typeof body === 'object' ? body.counts : null
+  if (counts && ['requested', 'today', 'thisWeek', 'proposed'].every((key) => Number.isFinite(Number(counts[key])))) {
+    return {
+      requested: Math.max(0, Math.trunc(Number(counts.requested))),
+      today: Math.max(0, Math.trunc(Number(counts.today))),
+      thisWeek: Math.max(0, Math.trunc(Number(counts.thisWeek))),
+      proposed: Math.max(0, Math.trunc(Number(counts.proposed))),
+    }
+  }
+  const zone = typeof body?.timezone === 'string' && body.timezone.trim() ? body.timezone.trim() : 'America/New_York'
+  const visits = Array.isArray(body?.visits) ? body.visits : []
+  const today = dayKeyInZone(now, zone)
+  const weekStart = startOfIsoWeek(today)
+  const weekEnd = weekStart ? addIsoDays(weekStart, 7) : ''
+  let requested = 0
+  let todayCount = 0
+  let thisWeek = 0
+  let proposed = 0
+  for (const visit of visits) {
+    if (!visit || typeof visit !== 'object') continue
+    if (visit.status === 'requested') requested += 1
+    if (visit.status === 'proposed') proposed += 1
+    if (visit.status !== 'booked') continue
+    const start = Date.parse(visit.startAt || '')
+    const day = Number.isFinite(start) ? dayKeyInZone(start, zone) : String(visit.date || '')
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
+    if (day === today) todayCount += 1
+    if (weekStart && day >= weekStart && day < weekEnd) thisWeek += 1
+  }
+  return { requested, today: todayCount, thisWeek, proposed }
+}
+
+export function calendarRequestedCount(body, now = Date.now()) {
+  return calendarSummary(body, now).requested
 }
 
 function isRealDay(iso) {
@@ -89,7 +237,7 @@ export function parseBlackoutLines(text) {
 
 /** PUT /api/dashboard/office body. Omitted server fields are not invented here. */
 export function officeScheduleBody(schedule, blackouts = schedule?.blackouts) {
-  return {
+  const body = {
     timezone: String(schedule?.timezone || '').trim(),
     slotMinutes: Number(schedule?.slotMinutes),
     bufferMinutes: Number(schedule?.bufferMinutes),
@@ -99,6 +247,10 @@ export function officeScheduleBody(schedule, blackouts = schedule?.blackouts) {
     quoteFollowups: schedule?.quoteFollowups === true,
     appointmentReminders: schedule?.appointmentReminders === true,
   }
+  if (typeof schedule?.requireBookingApproval === 'boolean') {
+    body.requireBookingApproval = schedule.requireBookingApproval
+  }
+  return body
 }
 
 async function readJson(response) {
@@ -177,5 +329,36 @@ export function rescheduleAppointment(id, start) {
       body: JSON.stringify({ start }),
     },
     'Could not reschedule that appointment.',
+  )
+}
+
+export function approveVisit(id) {
+  return officeCall(
+    ownerApi(`/api/dashboard/calendar/${encodeURIComponent(id)}/approve`),
+    { method: 'POST' },
+    'Could not approve that visit.',
+  )
+}
+
+export function proposeVisit(id, start, note) {
+  const payload = { start: Number(start) }
+  const text = typeof note === 'string' ? note.trim().slice(0, 500) : ''
+  if (text) payload.note = text
+  return officeCall(
+    ownerApi(`/api/dashboard/calendar/${encodeURIComponent(id)}/propose`),
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+    'Could not suggest that time.',
+  )
+}
+
+export function declineVisit(id) {
+  return officeCall(
+    ownerApi(`/api/dashboard/calendar/${encodeURIComponent(id)}/decline`),
+    { method: 'POST' },
+    'Could not decline that request.',
   )
 }
