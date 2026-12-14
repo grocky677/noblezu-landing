@@ -4,17 +4,22 @@ import {
   TRADES,
   adoptRemoteStatus,
   approveSubmission,
+  bindOwnerIntake,
   cancelBooking,
   cleanNarrative,
   clearSubmissions,
   completeSubmission,
   deleteSubmission,
+  exportOwnerData,
   fetchRemoteEstimates,
   getSubmissionsSnapshot,
   holdSubmission,
+  isRetiredSubmission,
   loadProfile,
   money,
   quoteTotal,
+  recoverSubmission,
+  releaseOwnerIntake,
   reopenSubmission,
   saveProfile,
   subscribeSubmissions,
@@ -475,11 +480,9 @@ function mergeIntake(local, remote) {
 
 export default function OwnerApp() {
   const localSubmissions = useSyncExternalStore(subscribeSubmissions, getSubmissionsSnapshot, getSubmissionsSnapshot)
-  const [remoteSubmissions, setRemoteSubmissions] = useState([])
-  const submissions = useMemo(
-    () => mergeIntake(localSubmissions, remoteSubmissions),
-    [localSubmissions, remoteSubmissions],
-  )
+  const [remoteActive, setRemoteActive] = useState([])
+  const [remoteDeleted, setRemoteDeleted] = useState([])
+  const [session, setSession] = useState(() => readOwnerSession())
   const [view, setView] = useState(viewFromHash)
   const [openId, setOpenId] = useState(null)
   const [banner, setBanner] = useState('')
@@ -488,8 +491,40 @@ export default function OwnerApp() {
   const [recordingFocus, setRecordingFocus] = useState('')
   const [confirm, setConfirm] = useState(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
-  const session = readOwnerSession()
+  const [leadView, setLeadView] = useState('active')
+  const [deletedError, setDeletedError] = useState('')
+  const [includeLeads, setIncludeLeads] = useState(true)
+  const [includeRecordings, setIncludeRecordings] = useState(true)
+  const [includeDeleted, setIncludeDeleted] = useState(false)
+  const [exportBusy, setExportBusy] = useState(false)
+  const [exportError, setExportError] = useState('')
+  const [statusMessage, setStatusMessage] = useState('')
+  const activeTabRef = useRef(null)
+  const deletedTabRef = useRef(null)
+  const sessionKey = `${session?.token || ''}|${session?.ownerId || ''}`
+  const [seenSession, setSeenSession] = useState(sessionKey)
+  if (seenSession !== sessionKey) {
+    setSeenSession(sessionKey)
+    setRemoteActive([])
+    setRemoteDeleted([])
+    setOpenId(null)
+    setDeletedError('')
+    setExportError('')
+    setIncludeLeads(true)
+    setIncludeRecordings(true)
+    setIncludeDeleted(false)
+    setLeadView('active')
+  }
   const ownerId = session?.ownerId || ''
+  const activeSubmissions = useMemo(
+    () => mergeIntake(localSubmissions.filter((item) => !isRetiredSubmission(item)), remoteActive.filter((item) => !isRetiredSubmission(item))),
+    [localSubmissions, remoteActive],
+  )
+  const deletedSubmissions = useMemo(
+    () => mergeIntake(localSubmissions.filter((item) => isRetiredSubmission(item)), remoteDeleted.filter((item) => isRetiredSubmission(item))),
+    [localSubmissions, remoteDeleted],
+  )
+  const submissions = activeSubmissions
 
   useEffect(() => {
     document.documentElement.dataset.theme = 'dark'
@@ -503,12 +538,18 @@ export default function OwnerApp() {
   }, [])
 
   useEffect(() => {
+    bindOwnerIntake(session)
+  }, [session])
+
+  useEffect(() => {
     let stopped = false
     let timer = 0
     const pull = () => {
       if (stopped || document.visibilityState === 'hidden') return
-      fetchRemoteEstimates().then((next) => {
-        if (!stopped && next) setRemoteSubmissions(next)
+      Promise.all([fetchRemoteEstimates('active'), fetchRemoteEstimates('deleted')]).then(([active, deleted]) => {
+        if (stopped) return
+        if (active) setRemoteActive(active.filter((item) => !isRetiredSubmission(item)))
+        if (deleted) setRemoteDeleted(deleted.filter((item) => isRetiredSubmission(item)))
       })
     }
     const tick = () => {
@@ -534,7 +575,7 @@ export default function OwnerApp() {
   const pending = submissions.filter((item) => item.status === 'pending')
   const approved = submissions.filter((item) => item.status === 'approved' || item.status === 'booked')
   const upcomingBookings = submissions.filter((item) => isUpcomingBooking(item))
-  const open = submissions.find((item) => item.id === openId) ?? null
+  const open = [...submissions, ...deletedSubmissions].find((item) => item.id === openId) ?? null
   const titles = {
     overview: 'Overview',
     reviews: 'Reviews & Quotes',
@@ -584,23 +625,91 @@ export default function OwnerApp() {
   }
 
   const refreshRemote = async () => {
-    const next = await fetchRemoteEstimates()
-    if (next) setRemoteSubmissions(next)
-    return next
+    const [active, deleted] = await Promise.all([fetchRemoteEstimates('active'), fetchRemoteEstimates('deleted')])
+    if (active) setRemoteActive(active.filter((item) => !isRetiredSubmission(item)))
+    if (deleted) setRemoteDeleted(deleted.filter((item) => isRetiredSubmission(item)))
+    return active
   }
 
   const deleteLead = async (submission) => {
-    const ok = await deleteSubmission(submission.id)
+    const ok = await deleteSubmission(submission.id, submission)
     if (!ok) {
-      setBanner(`Could not delete the lead for ${submission.name}. Try again.`)
+      setBanner(`Could not move the lead for ${submission.name} to Deleted. Try again.`)
+      setStatusMessage(`Could not move the lead for ${submission.name} to Deleted.`)
       return false
     }
-    setRemoteSubmissions((current) => current.filter((item) => item.id !== submission.id))
-    setOpenId((current) => (current === submission.id ? null : current))
-    setBanner(`${submission.name} was deleted.`)
-    const next = await fetchRemoteEstimates()
-    if (next) setRemoteSubmissions(next.filter((item) => item.id !== submission.id))
+    setRemoteActive((current) => current.filter((item) => item.id !== submission.id))
+    setOpenId(null)
+    setLeadView('deleted')
+    setDeletedError('')
+    const note = `${submission.name} moved to Deleted. You can recover it any time.`
+    setBanner(note)
+    setStatusMessage(note)
+    go('reviews')
+    window.setTimeout(() => deletedTabRef.current?.focus(), 0)
+    await refreshRemote()
     return true
+  }
+
+  const recoverLead = async (submission) => {
+    const result = await recoverSubmission(submission.id, submission)
+    if (!result.ok) {
+      setDeletedError(result.message)
+      setStatusMessage(result.message)
+      return false
+    }
+    setDeletedError('')
+    setRemoteDeleted((current) => current.filter((item) => item.id !== submission.id))
+    setLeadView('active')
+    const note = `${submission.name} is back in Active.`
+    setBanner(note)
+    setStatusMessage(note)
+    window.setTimeout(() => activeTabRef.current?.focus(), 0)
+    await refreshRemote()
+    return true
+  }
+
+  const downloadExport = async (format) => {
+    if (exportBusy) return
+    setExportBusy(true)
+    setExportError('')
+    const result = await exportOwnerData({
+      format,
+      includeLeads,
+      includeRecordings,
+      includeDeleted,
+    })
+    setExportBusy(false)
+    if (!result.ok) {
+      setExportError(result.message)
+      setStatusMessage(result.message)
+      return
+    }
+    const href = URL.createObjectURL(result.blob)
+    const link = document.createElement('a')
+    link.href = href
+    link.download = result.filename
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(href)
+    setStatusMessage(`Downloaded ${result.filename}. Recording links expire after about an hour.`)
+  }
+
+  const signOut = () => {
+    releaseOwnerIntake()
+    clearOwnerSession()
+    setSession(null)
+    setRemoteActive([])
+    setRemoteDeleted([])
+    setOpenId(null)
+    setExportError('')
+    setIncludeLeads(true)
+    setIncludeRecordings(true)
+    setIncludeDeleted(false)
+    setLeadView('active')
+    setDeletedError('')
+    window.location.assign('/login')
   }
 
   const cancelLeadBooking = async (submission) => {
@@ -609,7 +718,7 @@ export default function OwnerApp() {
       setBanner(`Could not cancel the booking for ${submission.name}. Try again.`)
       return false
     }
-    setRemoteSubmissions((current) => current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)))
+    setRemoteActive((current) => current.map((item) => (item.id === saved.id ? { ...item, ...saved } : item)))
     setBanner(`Booking cancelled for ${saved.name}.`)
     await refreshRemote()
     return true
@@ -630,7 +739,20 @@ export default function OwnerApp() {
     if (!confirm || confirmBusy) return
     setConfirmBusy(true)
     const current = confirm
-    const ok = current.kind === 'delete' ? await deleteLead(current.submission) : await cancelLeadBooking(current.submission)
+    let ok
+    if (current.kind === 'delete') ok = await deleteLead(current.submission)
+    else if (current.kind === 'clear') {
+      clearSubmissions()
+      setRemoteActive([])
+      setOpenId(null)
+      setLeadView('deleted')
+      const note = 'Active leads moved to Deleted. You can recover them any time.'
+      setBanner(note)
+      setStatusMessage(note)
+      go('reviews')
+      window.setTimeout(() => deletedTabRef.current?.focus(), 0)
+      ok = true
+    } else ok = await cancelLeadBooking(current.submission)
     setConfirmBusy(false)
     if (ok) setConfirm(null)
   }
@@ -646,8 +768,7 @@ export default function OwnerApp() {
         adoptRemoteStatus(action.estimateId, action.status, current, typeof action.note === 'string' ? action.note : undefined)
       }
     }
-    const next = await fetchRemoteEstimates()
-    if (next) setRemoteSubmissions(next)
+    await refreshRemote()
     return true
   }
 
@@ -698,14 +819,7 @@ export default function OwnerApp() {
           <a className="od-quote-link" href="/quote" target="_blank" rel="noreferrer" data-testid="homeowner-quote-link">
             Homeowner quote link
           </a>
-          <button
-            type="button"
-            className="od-signout"
-            onClick={() => {
-              clearOwnerSession()
-              window.location.assign('/login')
-            }}
-          >
+          <button type="button" className="od-signout" data-testid="sign-out" onClick={signOut}>
             Sign out
           </button>
         </div>
@@ -721,8 +835,24 @@ export default function OwnerApp() {
               </p>
             ) : null}
           </div>
-          <p className="od-quiet">{profile.businessName || 'No business name yet'}</p>
+          <div className="od-top-side">
+            <p className="od-quiet">{profile.businessName || 'No business name yet'}</p>
+            <ExportMenu
+              includeLeads={includeLeads}
+              includeRecordings={includeRecordings}
+              includeDeleted={includeDeleted}
+              busy={exportBusy}
+              error={exportError}
+              onLeads={setIncludeLeads}
+              onRecordings={setIncludeRecordings}
+              onDeleted={setIncludeDeleted}
+              onDownload={downloadExport}
+            />
+          </div>
         </header>
+        <p className="od-sr" aria-live="polite" data-testid="live-status">
+          {statusMessage}
+        </p>
         {banner ? (
           <div className="od-banner" role="status" data-testid="approval-banner">
             {banner.split('\n').map((line) => (
@@ -735,7 +865,20 @@ export default function OwnerApp() {
         {view === 'overview' ? (
           <Overview submissions={submissions} pending={pending} onReview={setOpenId} />
         ) : null}
-        {view === 'reviews' ? <Reviews submissions={submissions} onReview={setOpenId} onFinish={finishLead} /> : null}
+        {view === 'reviews' ? (
+          <Reviews
+            submissions={submissions}
+            deleted={deletedSubmissions}
+            leadView={leadView}
+            onLeadView={setLeadView}
+            activeTabRef={activeTabRef}
+            deletedTabRef={deletedTabRef}
+            deletedError={deletedError}
+            onReview={setOpenId}
+            onFinish={finishLead}
+            onRecover={recoverLead}
+          />
+        ) : null}
         {view === 'recordings' ? (
           <Recordings
             submissions={submissions}
@@ -775,12 +918,7 @@ export default function OwnerApp() {
           <Settings
             profile={profile}
             onChange={updateProfile}
-            onClear={() => {
-              clearSubmissions()
-              setRemoteSubmissions([])
-              setOpenId(null)
-              setBanner('Test leads cleared.')
-            }}
+            onClear={() => askConfirm('clear', null)}
           />
         ) : null}
       </main>
@@ -788,6 +926,7 @@ export default function OwnerApp() {
         <Drawer
           key={open.id}
           submission={open}
+          readOnly={isRetiredSubmission(open)}
           onClose={() => setOpenId(null)}
           onApproved={(saved, notificationResult) => {
             setOpenId(null)
@@ -806,13 +945,15 @@ export default function OwnerApp() {
       ) : null}
       {confirm ? (
         <ConfirmDialog
-          title={confirm.kind === 'delete' ? 'Delete lead' : 'Cancel booking'}
+          title={confirm.kind === 'cancel' ? 'Cancel booking' : 'Move to Deleted'}
           body={
-            confirm.kind === 'delete'
-              ? `Delete ${confirm.submission.name}? This removes the lead, the quote, and the saved files.`
-              : `Cancel the booking for ${confirm.submission.name}? The visit leaves the upcoming schedule.`
+            confirm.kind === 'clear'
+              ? 'Move every active lead to Deleted? You can recover them any time.'
+              : confirm.kind === 'delete'
+                ? `Move ${confirm.submission.name} to Deleted? You can recover it any time.`
+                : `Cancel the booking for ${confirm.submission.name}? The visit leaves the upcoming schedule.`
           }
-          confirmLabel={confirm.kind === 'delete' ? 'Delete lead' : 'Cancel booking'}
+          confirmLabel={confirm.kind === 'cancel' ? 'Cancel booking' : 'Move to Deleted'}
           busy={confirmBusy}
           onConfirm={runConfirm}
           onClose={() => {
@@ -1060,14 +1201,143 @@ function Lead({ submission, onReview }) {
   )
 }
 
-function Reviews({ submissions, onReview, onFinish }) {
+function ExportMenu({ includeLeads, includeRecordings, includeDeleted, busy, error, onLeads, onRecordings, onDeleted, onDownload }) {
+  return (
+    <div className="od-export" data-testid="export-menu">
+      <p className="od-label">Export</p>
+      <div className="od-export-options">
+        <label>
+          <input type="checkbox" checked={includeLeads} data-testid="export-leads" onChange={(event) => onLeads(event.target.checked)} />
+          Leads
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={includeRecordings}
+            data-testid="export-recordings"
+            onChange={(event) => onRecordings(event.target.checked)}
+          />
+          Recording links
+        </label>
+        <label>
+          <input type="checkbox" checked={includeDeleted} data-testid="export-deleted" onChange={(event) => onDeleted(event.target.checked)} />
+          Include deleted
+        </label>
+      </div>
+      <div className="od-export-actions">
+        <button type="button" className="od-review" data-testid="export-csv" disabled={busy} onClick={() => onDownload('csv')}>
+          {busy ? 'Preparing…' : 'Download CSV'}
+        </button>
+        <button type="button" className="od-hold" data-testid="export-json" disabled={busy} onClick={() => onDownload('json')}>
+          {busy ? 'Preparing…' : 'Download JSON'}
+        </button>
+      </div>
+      <p className="od-hint">Recording links expire after about an hour. Export again for fresh links.</p>
+      {error ? (
+        <p className="od-error" role="alert" data-testid="export-error">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function Reviews({ submissions, deleted, leadView, onLeadView, activeTabRef, deletedTabRef, deletedError, onReview, onFinish, onRecover }) {
   const active = submissions.filter((item) => !isFinished(item.status))
+  const onTabKey = (event) => {
+    const order = ['active', 'deleted']
+    const index = order.indexOf(leadView)
+    let next
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') next = (index + 1) % order.length
+    else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') next = (index - 1 + order.length) % order.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = order.length - 1
+    else return
+    event.preventDefault()
+    onLeadView(order[next])
+    const button = order[next] === 'deleted' ? deletedTabRef.current : activeTabRef.current
+    button?.focus()
+  }
   return (
     <section className="od-card">
       <header>
         <h2>Reviews & Quotes</h2>
       </header>
-      {active.length === 0 ? (
+      <div className="od-filters" role="tablist" aria-label="Leads" onKeyDown={onTabKey}>
+        <button
+          ref={activeTabRef}
+          type="button"
+          role="tab"
+          id="leads-tab-active"
+          aria-selected={leadView === 'active'}
+          aria-controls="leads-panel"
+          tabIndex={leadView === 'active' ? 0 : -1}
+          data-testid="leads-tab-active"
+          onClick={() => onLeadView('active')}
+        >
+          Active
+        </button>
+        <button
+          ref={deletedTabRef}
+          type="button"
+          role="tab"
+          id="leads-tab-deleted"
+          aria-selected={leadView === 'deleted'}
+          aria-controls="leads-panel"
+          tabIndex={leadView === 'deleted' ? 0 : -1}
+          data-testid="leads-tab-deleted"
+          onClick={() => onLeadView('deleted')}
+        >
+          Deleted ({deleted.length})
+        </button>
+      </div>
+      <div role="tabpanel" id="leads-panel" aria-labelledby={leadView === 'deleted' ? 'leads-tab-deleted' : 'leads-tab-active'} data-testid="leads-panel">
+        {leadView === 'deleted' ? (
+          <>
+            {deletedError ? (
+              <p className="od-error" role="alert" data-testid="deleted-error">
+                {deletedError}
+              </p>
+            ) : null}
+            {deleted.length === 0 ? (
+              <div className="od-empty">
+                <p data-testid="deleted-empty">Nothing in Deleted.</p>
+              </div>
+            ) : (
+              <div className="od-list">
+                {deleted.map((item) => (
+                  <article key={item.id} className="od-row" data-testid="deleted-lead">
+                    <div>
+                      <div className="od-row-top">
+                        <strong>{item.name}</strong>
+                        <span className="od-pill">{item.trade}</span>
+                        {item.archivedAt ? (
+                          <span className="od-status is-neutral" data-testid="archived-label">
+                            Archived, older than 2 years
+                          </span>
+                        ) : null}
+                      </div>
+                      <p>{leadSummary(item)}</p>
+                      <small className="od-meta">
+                        Created {whenLabel(item.createdAt)}
+                        {item.deletedAt ? ` · Deleted ${whenLabel(item.deletedAt)}` : ''}
+                        {item.archivedAt ? ` · Archived ${whenLabel(item.archivedAt)}` : ''}
+                      </small>
+                    </div>
+                    <div className="od-row-side">
+                      <button type="button" className="od-review" onClick={() => onReview(item.id)}>
+                        View
+                      </button>
+                      <button type="button" className="od-finish" data-testid="recover-lead" onClick={() => onRecover(item)}>
+                        Recover
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </>
+        ) : active.length === 0 ? (
         <div className="od-empty">
           <p>
             {submissions.length === 0
@@ -1104,6 +1374,7 @@ function Reviews({ submissions, onReview, onFinish }) {
           ))}
         </div>
       )}
+      </div>
     </section>
   )
 }
@@ -1304,7 +1575,7 @@ function Recordings({ submissions, profile, filter, onFilter, focusId, onReview,
                     </button>
                   )}
                   <button type="button" className="od-delete" data-testid="delete-lead" onClick={() => onDelete(item)}>
-                    Delete lead
+                    Move to Deleted
                   </button>
                 </div>
               </div>
@@ -1564,9 +1835,9 @@ function Settings({ profile, onChange, onClear }) {
         <header>
           <h2>Test data</h2>
         </header>
-        <p className="od-hint">Remove quote-link submissions, clients, messages, and calendar visits. The shop profile stays.</p>
+        <p className="od-hint">Move quote-link submissions to Deleted. You can recover them. The shop profile stays. Nothing is erased.</p>
         <button type="button" className="od-clear" data-testid="clear-test-leads" onClick={onClear}>
-          Clear All Test Leads
+          Move all leads to Deleted
         </button>
       </section>
     </div>
@@ -1806,7 +2077,7 @@ function CallMedia({ submission }) {
   )
 }
 
-function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen, onDelete }) {
+function Drawer({ submission, readOnly, onClose, onApproved, onHeld, onFinish, onReopen, onDelete }) {
   const [tab, setTab] = useState('overview')
   const [lines, setLines] = useState(() => submission.lines.map((line) => ({ ...line })))
   const [note, setNote] = useState(submission.note)
@@ -1837,7 +2108,9 @@ function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen, o
             <BookingBadge submission={submission} />
           </div>
           <div className="od-drawer-actions">
-            {isFinished(submission.status) ? (
+            {readOnly ? (
+              <p className="od-hint">This lead is in Deleted. Recover it before editing.</p>
+            ) : isFinished(submission.status) ? (
               <button type="button" className="od-hold" data-testid="reopen-job" onClick={onReopen}>
                 Move back
               </button>
@@ -1846,9 +2119,11 @@ function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen, o
                 Mark as Finished
               </button>
             )}
-            <button type="button" className="od-delete" data-testid="delete-lead" onClick={onDelete}>
-              Delete lead
-            </button>
+            {readOnly ? null : (
+              <button type="button" className="od-delete" data-testid="delete-lead" onClick={onDelete}>
+                Move to Deleted
+              </button>
+            )}
             <button type="button" className="od-close" onClick={onClose}>
               Close
             </button>
@@ -1889,6 +2164,7 @@ function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen, o
               submission={submission}
               lines={lines}
               note={note}
+              readOnly={readOnly}
               onLines={setLines}
               onNote={setNote}
               onApprove={async () => {
@@ -1907,10 +2183,10 @@ function Drawer({ submission, onClose, onApproved, onHeld, onFinish, onReopen, o
   )
 }
 
-function Estimate({ submission, lines, note, onLines, onNote, onApprove, onHold }) {
+function Estimate({ submission, lines, note, readOnly, onLines, onNote, onApprove, onHold }) {
   const [sending, setSending] = useState(false)
   const total = lines.reduce((sum, line) => sum + (Number(line.price) || 0), 0)
-  const locked = submission.status === 'approved' || submission.status === 'booked' || isFinished(submission.status)
+  const locked = readOnly || submission.status === 'approved' || submission.status === 'booked' || isFinished(submission.status)
   const latest = submission.notifications?.[0]
   return (
     <div data-testid="estimate-panel">
@@ -1950,9 +2226,11 @@ function Estimate({ submission, lines, note, onLines, onNote, onApprove, onHold 
       {latest ? <NoticeCard notice={{ ...latest, customerName: latest.customerName || submission.name, businessName: latest.businessName || submission.businessName || '' }} /> : null}
       {locked ? (
         <p className="od-sent">
-          {isFinished(submission.status)
-            ? `Finished ${whenLabel(submission.completedAt || submission.approvedAt)}.`
-            : `Approved and sent ${whenLabel(submission.approvedAt)}.`}
+          {readOnly
+            ? 'Recover this lead before editing or sending a quote.'
+            : isFinished(submission.status)
+              ? `Finished ${whenLabel(submission.completedAt || submission.approvedAt)}.`
+              : `Approved and sent ${whenLabel(submission.approvedAt)}.`}
         </p>
       ) : (
         <div className="od-actions">
