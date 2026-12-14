@@ -1,44 +1,6 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { RouteLink } from "../router";
-
-const SESSION_KEY = "jet_owner_session";
-const AUTH_URL = "https://visual-intake-demo.onrender.com/api/dashboard/auth/login";
-/** Existing demo desk only. Personal owners are checked by the intake API. */
-const DEMO_DIGEST = "374261ef47f4a78adf3ce20c1433c9c9b8c93c33a3a188d303d80c2cc493a2d4";
-
-function hex(buffer: ArrayBuffer) {
-  return [...new Uint8Array(buffer)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
-type LoginResponse = {
-  ok?: unknown;
-  token?: unknown;
-  ownerId?: unknown;
-  ownerName?: unknown;
-  email?: unknown;
-};
-
-function storeSession(session: { token?: string; ownerId: string; ownerName?: string; email: string }) {
-  localStorage.setItem(
-    SESSION_KEY,
-    JSON.stringify({
-      ...(session.token ? { token: session.token } : {}),
-      ownerId: session.ownerId,
-      ownerName: session.ownerName ?? "",
-      email: session.email,
-      loggedInAt: Date.now(),
-    }),
-  );
-  window.location.assign("/dashboard/");
-}
-
-async function matchesDemoLogin(normalizedEmail: string, password: string) {
-  const digest = await window.crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode("jet-owner-portal-v1:" + normalizedEmail + ":" + password),
-  );
-  return hex(digest) === DEMO_DIGEST;
-}
+import { submitOwnerLogin } from "../ownerSession";
 
 export function Login() {
   const emailId = useId();
@@ -49,67 +11,16 @@ export function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SESSION_KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw) as { email?: unknown; token?: unknown };
-      const emailOk = typeof data?.email === "string" && data.email.trim();
-      const tokenOk = typeof data?.token === "string" && data.token;
-      if (emailOk || tokenOk) {
-        window.location.replace("/dashboard/");
-      }
-    } catch {
-      /* stay on the sign-in form */
-    }
-  }, []);
-
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setBusy(true);
-    const submittedEmail = email.trim();
-    const normalizedEmail = submittedEmail.toLowerCase();
     try {
-      const response = await fetch(AUTH_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: submittedEmail, password }),
-      });
-
-      if (response.status === 200) {
-        const data = (await response.json()) as LoginResponse;
-        if (
-          data?.ok === true &&
-          typeof data.token === "string" &&
-          data.token &&
-          typeof data.ownerId === "string" &&
-          data.ownerId.trim()
-        ) {
-          const ownerEmail = typeof data.email === "string" && data.email.trim() ? data.email.trim() : submittedEmail;
-          const ownerName = typeof data.ownerName === "string" ? data.ownerName : "";
-          storeSession({
-            token: data.token,
-            ownerId: data.ownerId.trim(),
-            ownerName,
-            email: ownerEmail,
-          });
-          return;
-        }
+      const ok = await submitOwnerLogin(email.trim(), password, (href) => window.location.assign(href));
+      if (!ok) {
         setError("Invalid email or password.");
         setBusy(false);
-        return;
       }
-
-      // 401 rejects a personal account. 404 means the auth route is not deployed yet.
-      // Both leave the existing demo desk as the only local check.
-      if ((response.status === 401 || response.status === 404) && (await matchesDemoLogin(normalizedEmail, password))) {
-        storeSession({ ownerId: "demo", email: normalizedEmail });
-        return;
-      }
-
-      setError("Invalid email or password.");
-      setBusy(false);
     } catch {
       setError("Invalid email or password.");
       setBusy(false);

@@ -7,16 +7,15 @@ import '@fontsource/inter/700.css'
 import './styles/theme.css'
 import './styles/app.css'
 import { bindOwnerIntake } from '../../src/liveIntake.ts'
+import { bootOwnerDashboard } from '../../src/ownerSession.ts'
 import App from './App.jsx'
-import { readOwnerSession, requireOwnerSession } from './auth'
 import { BRAND } from './config'
 
 document.title = BRAND.title
 
-const session = readOwnerSession()
-if (session) bindOwnerIntake(session)
-
-if (requireOwnerSession()) {
+const session = await bootOwnerDashboard((href) => window.location.replace(href))
+if (session) {
+  bindOwnerIntake(session)
   createRoot(document.getElementById('root')).render(
     <StrictMode>
       <App />

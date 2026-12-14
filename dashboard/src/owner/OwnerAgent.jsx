@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
-
-const AI_AGENT_API = 'https://visual-intake-demo.onrender.com/api/dashboard/ai-agent/chat'
+import { ownerApi, ownerCsrf } from '../../../src/ownerSession.ts'
 
 const STARTERS = [
   'How is my CRM looking right now?',
@@ -82,7 +81,23 @@ function safeActions(actions) {
   })
 }
 
-export default function OwnerAgent({ ownerId, token, ownerName, businessName, snapshot, onActions }) {
+export async function postOwnerAdvisor(ownerId, history, ownerName, snapshot, fetchImpl = fetch) {
+  const headers = { 'Content-Type': 'application/json' }
+  const csrf = ownerCsrf()
+  if (csrf) headers['X-Jet-CSRF'] = csrf
+  return fetchImpl(`${ownerApi('/api/dashboard/ai-agent/chat')}?ownerId=${encodeURIComponent(ownerId || 'demo')}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: JSON.stringify({
+      messages: history.map((item) => ({ role: item.role, content: item.content })),
+      ownerName: ownerName?.trim() || '',
+      dashboardSnapshot: snapshot,
+    }),
+  })
+}
+
+export default function OwnerAgent({ ownerId, ownerName, businessName, snapshot, onActions }) {
   const [messages, setMessages] = useState(() => readHistory(ownerId))
   const [draft, setDraft] = useState('')
   const [pending, setPending] = useState(false)
@@ -121,17 +136,7 @@ export default function OwnerAgent({ ownerId, token, ownerName, businessName, sn
     setError('')
     setPending(true)
     try {
-      const headers = { 'Content-Type': 'application/json' }
-      if (token) headers.Authorization = `Bearer ${token}`
-      const response = await fetch(`${AI_AGENT_API}?ownerId=${encodeURIComponent(ownerId || 'demo')}`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          messages: history.map((item) => ({ role: item.role, content: item.content })),
-          ownerName: ownerName?.trim() || '',
-          dashboardSnapshot: snapshot,
-        }),
-      })
+      const response = await postOwnerAdvisor(ownerId, history, ownerName, snapshot)
       if (!response.ok) {
         setError(OFFLINE)
         return

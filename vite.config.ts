@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, type Plugin } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
 function spaRouteFallback(): Plugin {
@@ -47,5 +47,9 @@ export default defineConfig({
   server: {
     host: "0.0.0.0",
     headers: securityHeaders,
+  },
+  test: {
+    environment: "node",
+    include: ["tests/**/*.test.ts"],
   },
 });

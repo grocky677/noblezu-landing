@@ -11,10 +11,15 @@
  * The public quote page never binds an owner, so it keeps writing the demo keys.
  */
 
+import { ownerApi, ownerCsrf } from "./ownerSession";
+
 export const SUBMISSIONS_KEY = "jet_live_submissions_v1";
 export const PROFILE_KEY = "jet_owner_profile";
 export const CHANNEL_NAME = "jet-live-intake";
-export const VISUAL_INTAKE_API = "https://visual-intake-demo.onrender.com/api/dashboard/estimates";
+
+function estimatesApi(): string {
+  return ownerApi("/api/dashboard/estimates");
+}
 
 export type OwnerSession = {
   token?: string;
@@ -52,11 +57,11 @@ function profileStorageKey() {
 }
 
 function estimatesCollectionUrl() {
-  return `${VISUAL_INTAKE_API}?ownerId=${encodeURIComponent(activeOwnerId())}`;
+  return `${estimatesApi()}?ownerId=${encodeURIComponent(activeOwnerId())}`;
 }
 
 function estimateItemUrl(id: string) {
-  return `${VISUAL_INTAKE_API}/${encodeURIComponent(id)}?ownerId=${encodeURIComponent(activeOwnerId())}`;
+  return `${estimatesApi()}/${encodeURIComponent(id)}?ownerId=${encodeURIComponent(activeOwnerId())}`;
 }
 
 export const TRADES = ["HVAC", "Plumbing", "Roofing", "Auto Detailing", "Home Services"] as const;
@@ -1016,9 +1021,13 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
 function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: unknown, authorize = false): Promise<unknown> {
   if (typeof fetch !== "function") return Promise.resolve(null);
   const headers: Record<string, string> = {};
-  if (authorize && scope.token) headers.Authorization = `Bearer ${scope.token}`;
+  if (authorize) {
+    const csrf = ownerCsrf();
+    if (csrf) headers["X-Jet-CSRF"] = csrf;
+  }
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const init: RequestInit = { method };
+  if (authorize) init.credentials = "include";
   if (Object.keys(headers).length > 0) init.headers = headers;
   if (body !== undefined) init.body = JSON.stringify(body);
   return fetch(url, init)
@@ -1038,10 +1047,10 @@ function sendEstimate(url: string, method: "POST" | "PATCH" | "DELETE", body?: u
 export function publishEstimate(submission: Submission) {
   const estimate = toDashboardEstimate(submission);
   if (scope.bound) {
-    sendEstimate(VISUAL_INTAKE_API, "POST", { ...estimate, ownerId: activeOwnerId() }, true);
+    sendEstimate(estimatesApi(), "POST", { ...estimate, ownerId: activeOwnerId() }, true);
     return;
   }
-  sendEstimate(VISUAL_INTAKE_API, "POST", estimate);
+  sendEstimate(estimatesApi(), "POST", estimate);
 }
 
 export function patchEstimate(submission: Submission, options?: { sendNotification?: boolean }) {
@@ -1105,9 +1114,7 @@ export async function cancelBooking(id: string, fallback?: Submission): Promise<
 export async function fetchRemoteEstimates(): Promise<Submission[] | null> {
   if (typeof fetch !== "function") return null;
   try {
-    const headers: Record<string, string> = {};
-    if (scope.token) headers.Authorization = `Bearer ${scope.token}`;
-    const response = await fetch(estimatesCollectionUrl(), { cache: "no-store", headers });
+    const response = await fetch(estimatesCollectionUrl(), { cache: "no-store", credentials: "include" });
     if (!response.ok) return null;
     const data = (await response.json()) as { estimates?: unknown };
     if (!data || !Array.isArray(data.estimates)) return null;
