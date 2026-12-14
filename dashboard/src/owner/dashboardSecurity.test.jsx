@@ -7,7 +7,7 @@ import { bindOwnerIntake, deleteSubmission, releaseOwnerIntake } from '../../../
 import { rememberOwnerForTests } from '../../../src/ownerSession.ts'
 import OwnerApp from './OwnerApp'
 
-const API = 'https://visual-intake-demo.onrender.com/api/dashboard/estimates'
+const API = 'https://api.calljetai.com/api/dashboard/estimates'
 
 function lead(id, name, extra = {}) {
   return {

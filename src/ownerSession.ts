@@ -14,7 +14,12 @@ export type OwnerMemory = {
   csrfToken: string;
 };
 
-const PRODUCTION_API = "https://visual-intake-demo.onrender.com";
+/**
+ * First-party API host for the owner dashboard and sign-in. It shares the
+ * calljetai.com site, so the session cookie is not a third-party cookie and
+ * Safari / blocked-cookie browsers keep it.
+ */
+const PRODUCTION_API = "https://api.calljetai.com";
 
 let memory: OwnerMemory | null = null;
 
@@ -119,7 +124,7 @@ export async function submitOwnerLogin(
   password: string,
   assign: (href: string) => void,
   fetchImpl: typeof fetch = fetch,
-): Promise<boolean> {
+): Promise<boolean | "cookie-blocked"> {
   const response = await fetchImpl(ownerApi("/api/dashboard/auth/login"), {
     method: "POST",
     credentials: "include",
@@ -133,6 +138,17 @@ export async function submitOwnerLogin(
   const next = profileFrom(await response.json().catch(() => null), email);
   if (!next) return false;
   remember(next);
+  // Confirm the browser kept the session cookie before leaving this page. If it
+  // was dropped, the dashboard would send the owner straight back here: a loop.
+  const kept = await fetchImpl(ownerApi("/api/dashboard/auth/me"), {
+    method: "GET",
+    credentials: "include",
+    cache: "no-store",
+  }).catch(() => null);
+  if (!kept || !kept.ok) {
+    memory = null;
+    return "cookie-blocked";
+  }
   assign(dashboardHref());
   return true;
 }

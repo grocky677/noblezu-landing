@@ -13,7 +13,7 @@
  * to a business. Signed-in calls send the session token and never an owner id.
  */
 
-import { ESTIMATES_URL, EXPORT_URL, ownerFetch } from "./ownerApi";
+import { ESTIMATES_URL, EXPORT_URL, PUBLIC_ESTIMATES_URL, ownerFetch } from "./ownerApi";
 
 export const SUBMISSIONS_KEY = "jet_live_submissions_v1";
 export const PROFILE_KEY = "jet_owner_profile";
@@ -1111,7 +1111,7 @@ export function publishEstimate(submission: Submission, extras?: PublicLeadField
     estimate.hp_company_site = extras.hp_company_site;
     estimate.formToken = extras.formToken;
   }
-  return sendEstimate(VISUAL_INTAKE_API, "POST", estimate, scope.bound);
+  return sendEstimate(scope.bound ? VISUAL_INTAKE_API : PUBLIC_ESTIMATES_URL, "POST", estimate, scope.bound);
 }
 
 /** Saves a quote on this device after the server has accepted it. Does not post again. */

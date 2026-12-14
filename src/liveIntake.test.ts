@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PUBLIC_ESTIMATES_URL } from "./ownerApi";
 import {
   VISUAL_INTAKE_API,
   appendSubmission,
@@ -47,7 +48,8 @@ describe("public quote publish", () => {
     appendSubmission(submission);
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     const [url, init] = vi.mocked(fetch).mock.calls[0];
-    expect(url).toBe(VISUAL_INTAKE_API);
+    expect(url).toBe(PUBLIC_ESTIMATES_URL);
+    expect(String(url)).not.toContain("api.calljetai.com");
     expect(String(url)).not.toContain("ownerId");
     const body = JSON.parse(String(init?.body));
     expect(body).toEqual(toDashboardEstimate(submission));

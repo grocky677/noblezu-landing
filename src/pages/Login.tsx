@@ -17,7 +17,10 @@ export function Login() {
     setBusy(true);
     try {
       const ok = await submitOwnerLogin(email.trim(), password, (href) => window.location.assign(href));
-      if (!ok) {
+      if (ok === "cookie-blocked") {
+        setError("Your browser blocked the sign-in cookie. Allow cookies for calljetai.com, or leave private browsing, then try again.");
+        setBusy(false);
+      } else if (!ok) {
         setError("Invalid email or password.");
         setBusy(false);
       }

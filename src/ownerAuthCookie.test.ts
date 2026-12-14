@@ -19,6 +19,7 @@ import {
   loadOwnerSession,
   ownerApi,
   ownerCsrf,
+  readOwnerMemory,
   signOutOwner,
   submitOwnerLogin,
 } from "../src/ownerSession";
@@ -96,7 +97,9 @@ test("login uses a cookie session and stores no token", async () => {
   );
   assert.equal(ok, true);
   assert.equal(assigned, "/dashboard/");
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].url, ownerApi("/api/dashboard/auth/me"));
+  assert.equal(calls[1].init.credentials, "include");
   assert.equal(calls[0].url, ownerApi("/api/dashboard/auth/login"));
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[0].init.credentials, "include");
@@ -260,4 +263,31 @@ test("visible copy does not use retired brand names", () => {
   }
   for (const dir of roots) walk(dir);
   assert.deepEqual(offenders, []);
+});
+
+test("login stops with cookie-blocked when the browser drops the session cookie", async () => {
+  let assigned = "";
+  let n = 0;
+  const result = await submitOwnerLogin(
+    "owner@example.test",
+    "fixture-password",
+    (href) => {
+      assigned = href;
+    },
+    async () => {
+      n += 1;
+      if (n === 1) {
+        return jsonResponse(200, { ok: true, ownerId: "fixture-owner", ownerName: "Fixture Shop", email: "owner@example.test", csrfToken: "csrf-fixture" });
+      }
+      return jsonResponse(401, { error: "Sign in required." });
+    },
+  );
+  assert.equal(result, "cookie-blocked");
+  assert.equal(assigned, "");
+  assert.equal(n, 2);
+  assert.equal(readOwnerMemory(), null);
+});
+
+test("owner calls use the first-party API host", () => {
+  assert.equal(ownerApi("/api/dashboard/auth/me"), "https://api.calljetai.com/api/dashboard/auth/me");
 });
