@@ -8,10 +8,10 @@ export function readOwnerSession() {
     if (!raw) return null
     const data = JSON.parse(raw)
     if (!data || typeof data !== 'object') return null
+    const token = typeof data.token === 'string' ? data.token.trim() : ''
+    const ownerId = typeof data.ownerId === 'string' ? data.ownerId.trim() : ''
+    if (!token || !ownerId || ownerId.toLowerCase() === 'demo') return null
     const email = typeof data.email === 'string' ? data.email.trim() : ''
-    const token = typeof data.token === 'string' ? data.token : ''
-    if (!email && !token) return null
-    const ownerId = typeof data.ownerId === 'string' && data.ownerId.trim() ? data.ownerId.trim() : 'demo'
     const ownerName = typeof data.ownerName === 'string' ? data.ownerName : ''
     return { token, ownerId, ownerName, email }
   } catch {
@@ -27,7 +27,7 @@ export function clearOwnerSession() {
   }
 }
 
-/** Send visitors without a session to the Jet owner sign-in page. */
+/** Send visitors without a real owner token to the Jet owner sign-in page. */
 export function requireOwnerSession() {
   if (readOwnerSession()) return true
   window.location.replace('/login')
