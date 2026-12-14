@@ -197,6 +197,23 @@ describe('OwnerApp delete, recover, and export', () => {
     expect(downloads.at(-1)).toBe('jet-leads-owner-a-2026-12-14.json')
   })
 
+  it('renders visitor-controlled strings as inert text', async () => {
+    owners['owner-a'] = [
+      lead('lead-x', '<img src=x onerror=alert(1)><script>alert(1)</script>', {
+        phone: 'javascript:alert(1)',
+        email: 'javascript:alert(1)',
+      }),
+    ]
+    sessionFor('owner-a')
+    window.history.replaceState(null, '', '/dashboard/#/reviews')
+    render(<OwnerApp />)
+    const row = await screen.findByText(/onerror=alert/)
+    expect(row.innerHTML).not.toContain('<img')
+    expect(row.innerHTML).not.toContain('<script')
+    expect(document.body.innerHTML).not.toContain('href="javascript:')
+    expect(document.querySelector('a[href^="javascript:"]')).toBeNull()
+  })
+
   it('clears the previous owner after sign out', async () => {
     sessionFor('owner-a')
     const user = userEvent.setup()

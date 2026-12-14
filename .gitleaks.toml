@@ -1,0 +1,9 @@
+title = "Jet landing"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "localStorage key name. gitleaks generic-api-key false positive."
+regexTarget = "line"
+regexes = ['''SUBMISSIONS_KEY''', '''jet_live_submissions_v1''']

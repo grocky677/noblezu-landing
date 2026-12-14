@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { SECURITY_HEADERS } from "./scripts/security-headers.mjs";
 
 function spaRouteFallback(): Plugin {
   let outDir = "dist";
@@ -23,16 +24,6 @@ function spaRouteFallback(): Plugin {
   };
 }
 
-const securityHeaders = {
-  "Content-Security-Policy":
-    "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: https://randomuser.me https://visual-intake-demo.onrender.com; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' https://visual-intake-demo.onrender.com; media-src 'self' blob: data: https://visual-intake-demo.onrender.com; worker-src 'self' blob:; form-action mailto:; upgrade-insecure-requests",
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-  "X-Frame-Options": "DENY",
-  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
-  "X-Permitted-Cross-Domain-Policies": "none",
-};
-
 export default defineConfig({
   plugins: [react(), spaRouteFallback()],
   build: {
@@ -42,10 +33,10 @@ export default defineConfig({
   preview: {
     host: "0.0.0.0",
     port: 4173,
-    headers: securityHeaders,
+    headers: SECURITY_HEADERS,
   },
   server: {
     host: "0.0.0.0",
-    headers: securityHeaders,
+    headers: SECURITY_HEADERS,
   },
 });

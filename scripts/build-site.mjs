@@ -37,3 +37,4 @@ try {
 fs.mkdirSync(dist, { recursive: true });
 fs.cpSync(hold, path.join(dist, "dashboard"), { recursive: true });
 fs.rmSync(hold, { recursive: true, force: true });
+run("node scripts/inject-csp.mjs");
