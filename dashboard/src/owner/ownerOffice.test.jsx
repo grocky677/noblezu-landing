@@ -11,7 +11,7 @@ import { OwnerAppointments, OwnerEmail, OwnerFollowups, OwnerHours } from './Own
 import OwnerApp from './OwnerApp'
 import { addIsoDays, appPasswordReady, calendarSummary, dayKeyInZone, gridFromSchedule, minutesInZone, officeScheduleBody, parseBlackoutLines } from './ownerOffice'
 
-const API = 'https://visual-intake-demo.onrender.com'
+const API = 'https://api.calljetai.com'
 const SECRET = 'abcd efgh ijkl mnop'
 
 const schedule = {

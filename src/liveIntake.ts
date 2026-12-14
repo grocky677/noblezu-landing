@@ -13,7 +13,7 @@
  * to a business. Signed-in calls send the session token and never an owner id.
  */
 
-import { ESTIMATES_URL, EXPORT_URL, ownerFetch } from "./ownerApi";
+import { ESTIMATES_URL, EXPORT_URL, PUBLIC_ESTIMATES_URL, ownerFetch } from "./ownerApi";
 
 export const SUBMISSIONS_KEY = "jet_live_submissions_v1";
 export const PROFILE_KEY = "jet_owner_profile";
@@ -1111,7 +1111,7 @@ export function publishEstimate(submission: Submission, extras?: PublicLeadField
     estimate.hp_company_site = extras.hp_company_site;
     estimate.formToken = extras.formToken;
   }
-  return sendEstimate(VISUAL_INTAKE_API, "POST", estimate, scope.bound);
+  return sendEstimate(scope.bound ? VISUAL_INTAKE_API : PUBLIC_ESTIMATES_URL, "POST", estimate, scope.bound);
 }
 
 /** Saves a quote on this device after the server has accepted it. Does not post again. */
@@ -1266,6 +1266,13 @@ export async function cancelBooking(id: string, fallback?: Submission): Promise<
 }
 
 /** Null means the request failed. An empty array is a real empty desk. */
+let remoteSessionLost = false;
+
+/** True after the API answered 401: the owner's session is gone, so stop polling. */
+export function ownerSessionLost(): boolean {
+  return remoteSessionLost;
+}
+
 export async function fetchRemoteEstimates(view: "active" | "deleted" = "active"): Promise<Submission[] | null> {
   if (typeof fetch !== "function") return null;
   try {
@@ -1273,7 +1280,9 @@ export async function fetchRemoteEstimates(view: "active" | "deleted" = "active"
       cache: "no-store",
       token: scope.token || undefined,
     });
+    if (response.status === 401) remoteSessionLost = true;
     if (!response.ok) return null;
+    remoteSessionLost = false;
     const data = (await response.json()) as { estimates?: unknown };
     if (!data || !Array.isArray(data.estimates)) return null;
     return data.estimates.flatMap((item) => {

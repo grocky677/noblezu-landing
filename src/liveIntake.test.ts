@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PUBLIC_ESTIMATES_URL } from "./ownerApi";
 import {
   VISUAL_INTAKE_API,
   appendSubmission,
@@ -10,6 +11,7 @@ import {
   deleteRemoteEstimates,
   deleteSubmission,
   fetchRemoteEstimates,
+  ownerSessionLost,
   patchEstimate,
   publishEstimate,
   releaseOwnerIntake,
@@ -47,7 +49,8 @@ describe("public quote publish", () => {
     appendSubmission(submission);
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
     const [url, init] = vi.mocked(fetch).mock.calls[0];
-    expect(url).toBe(VISUAL_INTAKE_API);
+    expect(url).toBe(PUBLIC_ESTIMATES_URL);
+    expect(String(url)).not.toContain("api.calljetai.com");
     expect(String(url)).not.toContain("ownerId");
     const body = JSON.parse(String(init?.body));
     expect(body).toEqual(toDashboardEstimate(submission));
@@ -137,5 +140,16 @@ describe("liveIntake source", () => {
     expect(source).not.toContain("ownerId=demo");
     expect(source).not.toContain('ownerId: "demo"');
     expect(source).not.toContain("|| \"demo\"");
+  });
+});
+
+describe("owner refresh on an expired session", () => {
+  it("flags the session as lost on 401 and clears it on the next success", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Sign in required." }), { status: 401 })));
+    expect(await fetchRemoteEstimates("active")).toBeNull();
+    expect(ownerSessionLost()).toBe(true);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, estimates: [] }), { status: 200 })));
+    expect(await fetchRemoteEstimates("active")).toEqual([]);
+    expect(ownerSessionLost()).toBe(false);
   });
 });

@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import { jsonLdBody, REDIRECT_SCRIPT } from "./seo-meta.mjs";
 
 export const API_ORIGIN = "https://visual-intake-demo.onrender.com";
+/** Owner sign-in and dashboard use a first-party calljetai.com subdomain. */
+export const OWNER_API_SOURCE = "https://*.calljetai.com";
 
 function scriptHash(source) {
   return `'sha256-${createHash("sha256").update(source).digest("base64")}'`;
@@ -23,10 +25,10 @@ export function contentSecurityPolicy({ frameAncestors = true } = {}) {
     frameAncestors ? "frame-ancestors 'none'" : "",
     `script-src 'self' ${INLINE_SCRIPTS}`,
     `style-src 'self' 'unsafe-inline' ${FONT_STYLE}`,
-    `img-src 'self' data: https://randomuser.me ${API_ORIGIN}`,
+    `img-src 'self' data: https://randomuser.me ${OWNER_API_SOURCE} ${API_ORIGIN}`,
     `font-src 'self' data: ${FONT_FILES}`,
-    `connect-src 'self' ${API_ORIGIN} ${FONT_STYLE} ${FONT_FILES}`,
-    `media-src 'self' blob: data: ${API_ORIGIN}`,
+    `connect-src 'self' ${OWNER_API_SOURCE} ${API_ORIGIN} ${FONT_STYLE} ${FONT_FILES}`,
+    `media-src 'self' blob: data: ${OWNER_API_SOURCE} ${API_ORIGIN}`,
     "worker-src 'self' blob:",
     "form-action mailto:",
     "upgrade-insecure-requests",

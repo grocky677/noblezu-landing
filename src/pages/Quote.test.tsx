@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { axe } from "vitest-axe";
 import { RECORDING_CONSENT_WORDING, TEXT_CONSENT_WORDING } from "../consentCopy";
 import { Footer } from "../components/Footer";
-import { VISUAL_INTAKE_API } from "../liveIntake";
+import { PUBLIC_ESTIMATES_URL } from "../ownerApi";
 import { Router } from "../router";
 import { Login } from "./Login";
 import { Quote } from "./Quote";
@@ -60,7 +60,7 @@ describe("quote consent and bot fields", () => {
     await fillQuote(user);
     await user.click(screen.getByRole("button", { name: /Get my free estimate/ }));
     await screen.findByTestId("quote-confirm");
-    const post = fetchImpl.mock.calls.find(([url, init]) => String(url) === VISUAL_INTAKE_API && init?.method === "POST");
+    const post = fetchImpl.mock.calls.find(([url, init]) => String(url) === PUBLIC_ESTIMATES_URL && init?.method === "POST");
     expect(post).toBeTruthy();
     const body = JSON.parse(String(post?.[1]?.body));
     expect(body.textConsent).toBe(false);
