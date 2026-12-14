@@ -13,7 +13,7 @@
  * to a business. Signed-in calls send the session token and never an owner id.
  */
 
-import { ESTIMATES_URL, ownerFetch } from "./ownerApi";
+import { ESTIMATES_URL, EXPORT_URL, ownerFetch } from "./ownerApi";
 
 export const SUBMISSIONS_KEY = "jet_live_submissions_v1";
 export const PROFILE_KEY = "jet_owner_profile";
@@ -54,8 +54,11 @@ function profileStorageKey() {
   return scopedStorageKey(PROFILE_KEY);
 }
 
-function estimatesCollectionUrl() {
-  return VISUAL_INTAKE_API;
+function estimatesCollectionUrl(view?: "active" | "deleted") {
+  if (!view) return VISUAL_INTAKE_API;
+  const url = new URL(VISUAL_INTAKE_API);
+  url.searchParams.set("view", view);
+  return url.toString();
 }
 
 function estimateItemUrl(id: string) {
@@ -182,7 +185,17 @@ export type Submission = {
   updatedAt?: string;
   scheduledFor?: string;
   businessName?: string;
+  /** Set when the owner moves the lead to Deleted. The row is kept. */
+  deletedAt?: string | null;
+  /** Set when retention archives the lead. The row is kept. */
+  archivedAt?: string | null;
+  archiveReason?: "retention" | null;
+  restoredAt?: string | null;
 };
+
+export function isRetiredSubmission(item: { deletedAt?: string | null; archivedAt?: string | null } | null | undefined) {
+  return Boolean(item?.deletedAt || item?.archivedAt);
+}
 
 export const DEFAULT_PROFILE: OwnerProfile = {
   ownerName: "",
@@ -208,6 +221,20 @@ function makeId() {
 
 function asString(value: unknown) {
   return typeof value === "string" ? value : "";
+}
+
+function readLifecycle(raw: object) {
+  const item = raw as Record<string, unknown>;
+  const deletedAt = asString(item.deletedAt).trim();
+  const archivedAt = asString(item.archivedAt).trim();
+  const restoredAt = asString(item.restoredAt).trim();
+  const reason = asString(item.archiveReason).trim();
+  return {
+    ...(deletedAt ? { deletedAt } : {}),
+    ...(archivedAt ? { archivedAt } : {}),
+    ...(restoredAt ? { restoredAt } : {}),
+    ...(reason === "retention" ? { archiveReason: "retention" as const } : {}),
+  };
 }
 
 function readPriorStatus(value: unknown): Submission["priorStatus"] | undefined {
@@ -375,6 +402,7 @@ function readSubmission(value: unknown): Submission | null {
       ...(asString(item.updatedAt) ? { updatedAt: asString(item.updatedAt) } : {}),
       ...(asString(item.scheduledFor) ? { scheduledFor: asString(item.scheduledFor) } : {}),
       ...(asString(item.businessName) ? { businessName: asString(item.businessName) } : {}),
+      ...readLifecycle(item),
     },
     item,
   );
@@ -1029,6 +1057,7 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
       ...(asString(raw.reopenedAt) ? { reopenedAt: asString(raw.reopenedAt) } : {}),
       ...(asString(raw.updatedAt) ? { updatedAt: asString(raw.updatedAt) } : {}),
       ...(businessName ? { businessName } : {}),
+      ...readLifecycle(raw),
     },
     raw,
   );
@@ -1079,16 +1108,105 @@ export function patchEstimate(submission: Submission, options?: { sendNotificati
 }
 
 export function deleteRemoteEstimates() {
-  sendEstimate(estimatesCollectionUrl(), "DELETE", undefined, true);
+  return sendEstimate(VISUAL_INTAKE_API, "DELETE", undefined, true);
 }
 
-/** Deletes one lead. Null from the request means the server did not confirm. */
-export async function deleteSubmission(id: string): Promise<boolean> {
-  const payload = await sendEstimate(estimateItemUrl(id), "DELETE", undefined, true);
-  if (payload == null) return false;
-  const current = getSubmissionsSnapshot();
-  if (current.some((item) => item.id === id)) persist(current.filter((item) => item.id !== id));
-  return true;
+function stampDeleted(id: string, deletedAt: string, fallback?: Submission) {
+  return replaceSubmission(id, fallback, (item) => ({ ...item, deletedAt, updatedAt: deletedAt }));
+}
+
+/**
+ * Soft-deletes one lead. The row stays, with deletedAt set.
+ * A network failure marks the local copy deleted so it can be recovered later.
+ * An HTTP error does not change the local copy.
+ */
+export async function deleteSubmission(id: string, fallback?: Submission): Promise<boolean> {
+  const localStamp = new Date().toISOString();
+  try {
+    const response = await ownerFetch(estimateItemUrl(id), {
+      method: "DELETE",
+      token: scope.token || undefined,
+    });
+    if (!response.ok) return false;
+    const data = (await response.json().catch(() => null)) as { deletedAt?: unknown } | null;
+    const deletedAt = typeof data?.deletedAt === "string" && data.deletedAt.trim() ? data.deletedAt : localStamp;
+    stampDeleted(id, deletedAt, fallback);
+    return true;
+  } catch {
+    stampDeleted(id, localStamp, fallback);
+    return true;
+  }
+}
+
+export async function recoverSubmission(
+  id: string,
+  fallback?: Submission,
+): Promise<{ ok: true; submission: Submission } | { ok: false; status: number; message: string }> {
+  try {
+    const response = await ownerFetch(`${estimateItemUrl(id)}/recover`, {
+      method: "POST",
+      token: scope.token || undefined,
+    });
+    if (response.status === 404) return { ok: false, status: 404, message: "That lead is not in Deleted." };
+    if (response.status === 409) {
+      return { ok: false, status: 409, message: "That lead is already active, so it was not recovered." };
+    }
+    if (!response.ok) return { ok: false, status: response.status, message: "Could not recover this lead. Try again." };
+    const data = (await response.json().catch(() => null)) as { estimate?: unknown } | null;
+    const fromServer = fromDashboardEstimate(data?.estimate ?? data);
+    const restoredAt = new Date().toISOString();
+    const saved = replaceSubmission(id, fallback ?? fromServer ?? undefined, (item) => {
+      const base = fromServer && fromServer.id === id ? { ...item, ...fromServer } : { ...item };
+      delete base.deletedAt;
+      delete base.archivedAt;
+      delete base.archiveReason;
+      return { ...base, restoredAt: fromServer?.restoredAt || restoredAt, updatedAt: restoredAt };
+    });
+    if (!saved) return { ok: false, status: 404, message: "That lead is not in Deleted." };
+    return { ok: true, submission: saved };
+  } catch {
+    return { ok: false, status: 0, message: "Could not recover this lead. Check the connection and try again." };
+  }
+}
+
+function exportFilename(header: string | null, format: "csv" | "json") {
+  const fallback = `jet-leads-${new Date().toISOString().slice(0, 10)}.${format}`;
+  if (!header) return fallback;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header);
+  if (encoded?.[1]) {
+    try {
+      return decodeURIComponent(encoded[1].trim());
+    } catch {
+      return encoded[1].trim();
+    }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(header);
+  return plain?.[1]?.trim() || fallback;
+}
+
+export async function exportOwnerData(options: {
+  format: "csv" | "json";
+  includeLeads: boolean;
+  includeRecordings: boolean;
+  includeDeleted: boolean;
+}): Promise<{ ok: true; filename: string; blob: Blob } | { ok: false; message: string }> {
+  const parts = [options.includeLeads ? "leads" : "", options.includeRecordings ? "recordings" : ""].filter(Boolean);
+  if (parts.length === 0) return { ok: false, message: "Choose leads, recording links, or both." };
+  const url = new URL(EXPORT_URL);
+  url.searchParams.set("format", options.format);
+  url.searchParams.set("include", parts.join(","));
+  url.searchParams.set("deleted", options.includeDeleted ? "1" : "0");
+  try {
+    const response = await ownerFetch(url.toString(), {
+      cache: "no-store",
+      token: scope.token || undefined,
+    });
+    if (!response.ok) return { ok: false, message: "The export did not download. Try again." };
+    const blob = await response.blob();
+    return { ok: true, filename: exportFilename(response.headers.get("Content-Disposition"), options.format), blob };
+  } catch {
+    return { ok: false, message: "The export did not download. Check the connection and try again." };
+  }
 }
 
 /** Sets booking.status to cancelled. The rest of the lead stays. */
@@ -1119,10 +1237,10 @@ export async function cancelBooking(id: string, fallback?: Submission): Promise<
 }
 
 /** Null means the request failed. An empty array is a real empty desk. */
-export async function fetchRemoteEstimates(): Promise<Submission[] | null> {
+export async function fetchRemoteEstimates(view: "active" | "deleted" = "active"): Promise<Submission[] | null> {
   if (typeof fetch !== "function") return null;
   try {
-    const response = await ownerFetch(estimatesCollectionUrl(), {
+    const response = await ownerFetch(estimatesCollectionUrl(view), {
       cache: "no-store",
       token: scope.token || undefined,
     });
@@ -1188,14 +1306,18 @@ export function saveProfile(profile: OwnerProfile) {
 }
 
 export function clearSubmissions() {
+  const deletedAt = new Date().toISOString();
+  const next = getSubmissionsSnapshot().map((item) =>
+    item.deletedAt || item.archivedAt ? item : { ...item, deletedAt, updatedAt: deletedAt },
+  );
   if (canUseStorage()) {
     try {
-      localStorage.removeItem(submissionsStorageKey());
+      localStorage.setItem(submissionsStorageKey(), JSON.stringify(next));
     } catch {
       /* ignore */
     }
   }
-  snapshot = [];
+  snapshot = next;
   notify();
   broadcast();
   deleteRemoteEstimates();
