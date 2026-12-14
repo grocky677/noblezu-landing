@@ -134,7 +134,7 @@ export type LeadStatus = "pending" | "approved" | "hold" | "completed" | "booked
 
 export type BookingWindow = "morning" | "afternoon" | "evening";
 
-export type BookingState = "pending" | "booked" | "cancelled";
+export type BookingState = "pending" | "requested" | "proposed" | "booked" | "cancelled";
 
 export type EstimateBooking = {
   token: string;
@@ -251,7 +251,15 @@ function readBooking(value: unknown): EstimateBooking | undefined {
   const item = asRecord(value);
   if (!item) return undefined;
   const statusRaw = asString(item.status).trim().toLowerCase();
-  if (statusRaw !== "pending" && statusRaw !== "booked" && statusRaw !== "cancelled") return undefined;
+  if (
+    statusRaw !== "pending" &&
+    statusRaw !== "requested" &&
+    statusRaw !== "proposed" &&
+    statusRaw !== "booked" &&
+    statusRaw !== "cancelled"
+  ) {
+    return undefined;
+  }
   const windowRaw = asString(item.window).trim().toLowerCase();
   const window: BookingWindow | undefined =
     windowRaw === "morning" || windowRaw === "afternoon" || windowRaw === "evening" ? windowRaw : undefined;

@@ -1,6 +1,6 @@
 /** Owner session for the Jet dashboard. The password and the cookie are never stored here. */
 
-import { clearOwnerMemory, readOwnerMemory, signOutOwner } from '../../src/ownerSession.ts'
+import { clearOwnerMemory, loginHref, readOwnerMemory, signOutOwner } from '../../src/ownerSession.ts'
 
 export const SESSION_KEY = 'jet_owner_session'
 
@@ -27,7 +27,7 @@ export function clearOwnerSession() {
 /** A hand-written localStorage value does not count as a session. */
 export function requireOwnerSession() {
   if (readOwnerSession()) return true
-  window.location.replace('/login')
+  window.location.replace(loginHref())
   return false
 }
 

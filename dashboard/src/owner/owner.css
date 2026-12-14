@@ -526,7 +526,7 @@
 
 .od-facts {
   display: grid;
-  grid-template-columns: 7.5rem 1fr;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
   gap: 10px 12px;
   margin: 0;
 }
@@ -541,7 +541,14 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.od-facts dd a {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .od-frame {
