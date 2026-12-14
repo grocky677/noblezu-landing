@@ -1064,7 +1064,41 @@ function BookingCard({ submission, onFinish, onCancel, onViewRecording }) {
   )
 }
 
+function useFocusTrap(active) {
+  const ref = useRef(null)
+  useEffect(() => {
+    if (!active) return undefined
+    const root = ref.current
+    if (!root) return undefined
+    const previous = document.activeElement
+    const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+    const items = () => [...root.querySelectorAll(selector)]
+    items()[0]?.focus()
+    const onKey = (event) => {
+      if (event.key !== 'Tab') return
+      const nodes = items()
+      if (!nodes.length) return
+      const first = nodes[0]
+      const last = nodes[nodes.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      if (previous && typeof previous.focus === 'function') previous.focus()
+    }
+  }, [active])
+  return ref
+}
+
 function ConfirmDialog({ title, body, confirmLabel, busy, onConfirm, onClose }) {
+  const trapRef = useFocusTrap(true)
   useEffect(() => {
     const onKey = (event) => {
       if (event.key !== 'Escape' || busy) return
@@ -1078,7 +1112,7 @@ function ConfirmDialog({ title, body, confirmLabel, busy, onConfirm, onClose }) 
 
   return (
     <div className="od-confirm" role="presentation" onClick={() => { if (!busy) onClose() }}>
-      <div className="od-confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" data-testid="confirm-dialog" onClick={(event) => event.stopPropagation()}>
+      <div ref={trapRef} className="od-confirm-card" role="dialog" aria-modal="true" aria-labelledby="confirm-title" data-testid="confirm-dialog" onClick={(event) => event.stopPropagation()}>
         <h2 id="confirm-title">{title}</h2>
         <p>{body}</p>
         <div className="od-confirm-actions">
@@ -2078,6 +2112,7 @@ function CallMedia({ submission }) {
 }
 
 function Drawer({ submission, readOnly, onClose, onApproved, onHeld, onFinish, onReopen, onDelete }) {
+  const trapRef = useFocusTrap(true)
   const [tab, setTab] = useState('overview')
   const [lines, setLines] = useState(() => submission.lines.map((line) => ({ ...line })))
   const [note, setNote] = useState(submission.note)
@@ -2100,7 +2135,7 @@ function Drawer({ submission, readOnly, onClose, onApproved, onHeld, onFinish, o
   return (
     <>
       <button type="button" className="od-scrim" aria-label="Close review" onClick={onClose} />
-      <aside className="od-drawer" role="dialog" aria-modal="true" aria-labelledby="review-title" data-testid="review-drawer">
+      <aside ref={trapRef} className="od-drawer" role="dialog" aria-modal="true" aria-labelledby="review-title" data-testid="review-drawer">
         <div className="od-drawer-head">
           <div>
             <p className="od-kicker">Review</p>

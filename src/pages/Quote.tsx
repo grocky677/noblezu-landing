@@ -1,16 +1,19 @@
 import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type ReactElement } from "react";
 import { PopHeading } from "../components/PopHeading";
+import { RECORDING_CONSENT_WORDING, TEXT_CONSENT_WORDING } from "../consentCopy";
 import {
   TRADES,
-  appendSubmission,
   compressPhoto,
   createSubmission,
   money,
+  publishEstimate,
   quoteTotal,
   readVideoAttachment,
+  rememberSubmission,
   type MediaAttachment,
   type Submission,
 } from "../liveIntake";
+import { FORM_TOKEN_URL, ownerFetch } from "../ownerApi";
 import { useRouter } from "../router";
 
 type Values = {
@@ -109,6 +112,12 @@ export function Quote() {
   const [preparingMedia, setPreparingMedia] = useState(false);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [result, setResult] = useState<Submission | null>(null);
+  const [textConsent, setTextConsent] = useState(false);
+  const [recordingConsent, setRecordingConsent] = useState(false);
+  const [honeypot, setHoneypot] = useState("");
+  const [formToken, setFormToken] = useState("");
+  const textHelpId = `${formId}-text-help`;
+  const recordingHelpId = `${formId}-recording-help`;
 
   useEffect(() => {
     return () => {
@@ -120,6 +129,23 @@ export function Quote() {
     if (!result) return;
     document.getElementById("quote-confirm-title")?.focus();
   }, [result]);
+
+  useEffect(() => {
+    let stopped = false;
+    ownerFetch(FORM_TOKEN_URL)
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = (await response.json()) as { formToken?: unknown; token?: unknown };
+        const token = typeof data.formToken === "string" ? data.formToken : typeof data.token === "string" ? data.token : "";
+        if (!stopped && token) setFormToken(token);
+      })
+      .catch(() => {
+        /* the form stays usable; the server asks the visitor to try again */
+      });
+    return () => {
+      stopped = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (tradeTouched.current) return;
@@ -173,7 +199,7 @@ export function Quote() {
     }
   };
 
-  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const next = validate(values);
     if (preparingMedia) next.form = "Still preparing the photo or video. One moment, then send it again.";
@@ -183,9 +209,20 @@ export function Quote() {
       if (first) document.getElementById(`${formId}-${first}`)?.focus();
       return;
     }
+    const submission = createSubmission({ ...values, media });
+    const sent = await publishEstimate(submission, {
+      textConsent,
+      textConsentText: TEXT_CONSENT_WORDING,
+      recordingConsent,
+      hp_company_site: honeypot,
+      formToken,
+    });
+    if (!sent) {
+      setErrors({ form: "We could not send that yet. Wait a moment and try again." });
+      return;
+    }
     try {
-      const submission = createSubmission({ ...values, media });
-      appendSubmission(submission);
+      rememberSubmission(submission);
       setResult(submission);
     } catch {
       setErrors({ form: "The estimate could not be saved in this browser. Free a little site storage and try again." });
@@ -202,6 +239,9 @@ export function Quote() {
     setPreparingMedia(false);
     setPreviewUrl(null);
     setResult(null);
+    setTextConsent(false);
+    setRecordingConsent(false);
+    setHoneypot("");
     if (fileRef.current) fileRef.current.value = "";
   };
 
@@ -262,7 +302,7 @@ export function Quote() {
                 {previewUrl ? (
                   <img
                     src={previewUrl}
-                    alt=""
+                    alt="Preview of the photo you attached"
                     style={{ width: "100%", maxHeight: 220, objectFit: "cover", borderRadius: 16, marginTop: 4 }}
                   />
                 ) : null}
@@ -415,11 +455,69 @@ export function Quote() {
                     {preparingMedia ? " — preparing…" : ""}
                   </p>
                 ) : null}
-                {mediaNote ? <p className="field-error">{mediaNote}</p> : null}
+                {mediaNote ? (
+                  <p className="field-error" role="alert">
+                    {mediaNote}
+                  </p>
+                ) : null}
+                <fieldset className="checks">
+                  <legend className="sr-only">Texts and recording</legend>
+                  <label htmlFor={`${formId}-text-consent`}>
+                    <input
+                      id={`${formId}-text-consent`}
+                      name="textConsent"
+                      type="checkbox"
+                      checked={textConsent}
+                      aria-describedby={textHelpId}
+                      onChange={(event) => setTextConsent(event.target.checked)}
+                    />
+                    <span>
+                      Text me about my estimate
+                      <span id={textHelpId} className="form-note" style={{ display: "block" }}>
+                        {TEXT_CONSENT_WORDING}{" "}
+                        <a href="/privacy-policy.html">Privacy Policy</a>
+                        {" and "}
+                        <a href="/terms.html">Terms</a>.
+                      </span>
+                    </span>
+                  </label>
+                  <label htmlFor={`${formId}-recording-consent`}>
+                    <input
+                      id={`${formId}-recording-consent`}
+                      name="recordingConsent"
+                      type="checkbox"
+                      checked={recordingConsent}
+                      aria-describedby={recordingHelpId}
+                      onChange={(event) => setRecordingConsent(event.target.checked)}
+                    />
+                    <span>
+                      {RECORDING_CONSENT_WORDING}{" "}
+                      <span id={recordingHelpId} className="form-note" style={{ display: "block" }}>
+                        <a href="/privacy-policy.html">Privacy Policy</a>
+                        {" and "}
+                        <a href="/terms.html">Terms</a>.
+                      </span>
+                    </span>
+                  </label>
+                </fieldset>
+                <div className="hp-field" aria-hidden="true">
+                  <label htmlFor={`${formId}-hp`}>
+                    Company website
+                    <input
+                      id={`${formId}-hp`}
+                      name="hp_company_site"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={honeypot}
+                      onChange={(event) => setHoneypot(event.target.value)}
+                    />
+                  </label>
+                </div>
                 {previewUrl ? (
                   <img
                     src={previewUrl}
-                    alt=""
+                    alt="Preview of the photo you attached"
                     style={{ width: "100%", maxHeight: 180, objectFit: "cover", borderRadius: 16, marginBottom: 12 }}
                   />
                 ) : null}

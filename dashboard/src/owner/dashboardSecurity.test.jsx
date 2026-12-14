@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react'
+import { axe } from 'vitest-axe'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_KEY } from '../auth'
@@ -161,6 +162,8 @@ describe('OwnerApp delete, recover, and export', () => {
     await user.click(await screen.findByTestId('leads-tab-deleted'))
     expect(screen.getByTestId('archived-label')).toHaveTextContent('Archived, older than 2 years')
     expect(screen.getByTestId('recover-lead')).toBeInTheDocument()
+    const results = await axe(document.body)
+    expect(results).toHaveNoViolations()
   })
 
   it('downloads CSV and JSON for the signed-in owner only', async () => {

@@ -16,6 +16,20 @@ npm run preview
 
 `npm run build` typechecks and writes the static site to `dist/`.
 
+## Tests
+
+```bash
+npm test
+npm --prefix dashboard test
+npm run build
+node scripts/check-bundle.mjs
+node scripts/check-brand.mjs
+```
+
+## Config the owner sets on the API service
+
+`JET_MAILING_ADDRESS` is empty until a postal address is known. While it is empty, marketing and follow-up email must not be sent. `RETENTION_DAYS` defaults to 730: leads and recordings are kept for two years, then archived, and can be recovered. See `.env.example`. This site does not read those values.
+
 ## Render
 
 `render.yaml` is a static site: build command `npm ci && npm run build`, publish path `dist/`. Unknown paths rewrite to `index.html` so `/pricing`, `/demo`, and `/quote` survive a refresh. Real files win over that rewrite, including:
