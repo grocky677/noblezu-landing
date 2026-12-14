@@ -1,6 +1,16 @@
 /** Single source for the landing site security headers. render.yaml, server.mjs, and the built meta tag read this. */
 
+import { createHash } from "node:crypto";
+import { jsonLdBody, REDIRECT_SCRIPT } from "./seo-meta.mjs";
+
 export const API_ORIGIN = "https://visual-intake-demo.onrender.com";
+
+function scriptHash(source) {
+  return `'sha256-${createHash("sha256").update(source).digest("base64")}'`;
+}
+
+/** Allows the host-redirect snippet and the home-page JSON-LD block. */
+const INLINE_SCRIPTS = `${scriptHash(REDIRECT_SCRIPT)} ${scriptHash(jsonLdBody())}`;
 
 const FONT_STYLE = "https://fonts.googleapis.com";
 const FONT_FILES = "https://fonts.gstatic.com";
@@ -11,7 +21,7 @@ export function contentSecurityPolicy({ frameAncestors = true } = {}) {
     "base-uri 'self'",
     "object-src 'none'",
     frameAncestors ? "frame-ancestors 'none'" : "",
-    "script-src 'self'",
+    `script-src 'self' ${INLINE_SCRIPTS}`,
     `style-src 'self' 'unsafe-inline' ${FONT_STYLE}`,
     `img-src 'self' data: https://randomuser.me ${API_ORIGIN}`,
     `font-src 'self' data: ${FONT_FILES}`,

@@ -35,6 +35,7 @@ export function Package({ id = "services", heading = "h2" }: { id?: string; head
           <PopHeading
             as={heading}
             id="package-heading"
+            srLabel={heading === "h1" ? "Jet AI." : undefined}
             lines={[
               { text: "Custom pricing." },
               { text: "Tailored to your business.", italic: true },

@@ -3,29 +3,44 @@ import path from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { SECURITY_HEADERS } from "./scripts/security-headers.mjs";
+import { applySeoBlock } from "./scripts/seo-meta.mjs";
 
-function spaRouteFallback(): Plugin {
+const ROUTE_HEADS: Array<[string, string]> = [
+  ["pricing", "/pricing"],
+  ["demo", "/demo"],
+  ["quote", "/quote"],
+  ["work-with-us", "/work-with-us"],
+  ["login", "/login"],
+];
+
+function seoRoutes(): Plugin {
   let outDir = "dist";
+  let homeHtml = "";
   return {
-    name: "spa-route-fallback",
-    apply: "build",
+    name: "seo-routes",
     configResolved(config) {
       outDir = config.build.outDir;
     },
+    transformIndexHtml: {
+      order: "post",
+      handler(html: string) {
+        homeHtml = applySeoBlock(html, "/");
+        return homeHtml;
+      },
+    },
     closeBundle() {
-      const index = path.join(outDir, "index.html");
-      if (!fs.existsSync(index)) return;
-      for (const route of ["pricing", "demo", "quote", "work-with-us", "login"]) {
-        const dir = path.join(outDir, route);
-        fs.mkdirSync(dir, { recursive: true });
-        fs.copyFileSync(index, path.join(dir, "index.html"));
+      if (!homeHtml) return;
+      for (const [dir, route] of ROUTE_HEADS) {
+        const folder = path.join(outDir, dir);
+        fs.mkdirSync(folder, { recursive: true });
+        fs.writeFileSync(path.join(folder, "index.html"), applySeoBlock(homeHtml, route));
       }
     },
   };
 }
 
 export default defineConfig({
-  plugins: [react(), spaRouteFallback()],
+  plugins: [react(), seoRoutes()],
   build: {
     outDir: "dist",
     sourcemap: false,

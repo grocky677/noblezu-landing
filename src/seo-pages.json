@@ -1,0 +1,122 @@
+{
+  "origin": "https://calljetai.com",
+  "siteName": "Jet AI",
+  "email": "jayverh3@gmail.com",
+  "ogImage": "https://calljetai.com/og.png",
+  "logo": "https://calljetai.com/logo.png",
+  "alternateName": ["CallJetAI", "Call Jet AI", "calljetai.com"],
+  "updated": "2026-12-14",
+  "pages": [
+    {
+      "path": "/",
+      "title": "Jet AI (CallJetAI) | AI Video Quotes & AI Receptionist for Home Service Businesses",
+      "description": "Jet AI (CallJetAI) captures a live visual intake, prices the work from your book, and follows up after you approve the quote.",
+      "robots": "index,follow",
+      "jsonLd": true,
+      "sitemap": true,
+      "changefreq": "weekly",
+      "priority": "1.0"
+    },
+    {
+      "path": "/demo",
+      "title": "Book a Demo | Jet AI (CallJetAI) | AI Video Intake Walkthrough",
+      "description": "Book a 15-minute Jet AI (CallJetAI) walkthrough. Test the AI FaceTime visual intake live and see a quote wait for your approval.",
+      "robots": "index,follow",
+      "sitemap": true,
+      "changefreq": "weekly",
+      "priority": "0.9"
+    },
+    {
+      "path": "/quote",
+      "title": "Free Visual Estimate | Jet AI (CallJetAI) | AI Quotes for Home Services",
+      "description": "Get a free visual estimate from Jet AI (CallJetAI) for HVAC, plumbing, roofing, auto detailing, and home services. It waits for the business owner to approve it.",
+      "robots": "index,follow",
+      "sitemap": true,
+      "changefreq": "weekly",
+      "priority": "0.8"
+    },
+    {
+      "path": "/pricing",
+      "title": "Pricing | Jet AI (CallJetAI) | Custom AI Video Quote Package",
+      "description": "Custom pricing from Jet AI (CallJetAI), tailored to your business. One package: FaceTime intake, owner dashboard, quoting, and lead follow-up.",
+      "robots": "index,follow",
+      "sitemap": true,
+      "changefreq": "weekly",
+      "priority": "0.8"
+    },
+    {
+      "path": "/privacy-policy.html",
+      "title": "Privacy Policy | Jet AI (CallJetAI)",
+      "description": "How Jet AI (CallJetAI) handles information on this website, including AI visual intake, consented recordings, and New York privacy duties.",
+      "robots": "index,follow",
+      "sitemap": true,
+      "changefreq": "yearly",
+      "priority": "0.3"
+    },
+    {
+      "path": "/terms.html",
+      "title": "Terms and Conditions | Jet AI (CallJetAI)",
+      "description": "Terms for using the Jet AI (CallJetAI) website and for the intake, receptionist, quoting, and chatbot services.",
+      "robots": "index,follow",
+      "sitemap": true,
+      "changefreq": "yearly",
+      "priority": "0.3"
+    },
+    {
+      "path": "/cookie-policy.html",
+      "title": "Cookie Policy | Jet AI (CallJetAI)",
+      "description": "The cookies and on-device storage used by the Jet AI (CallJetAI) website, and how to change your choice.",
+      "robots": "index,follow",
+      "sitemap": true,
+      "changefreq": "yearly",
+      "priority": "0.3"
+    },
+    {
+      "path": "/accessibility.html",
+      "title": "Accessibility Statement | Jet AI (CallJetAI)",
+      "description": "Jet AI (CallJetAI) aims to meet WCAG 2.1 Level AA. How to report a barrier on this website.",
+      "robots": "index,follow",
+      "sitemap": true,
+      "changefreq": "yearly",
+      "priority": "0.3"
+    },
+    {
+      "path": "/refund-policy.html",
+      "title": "Refund and Cancellation | Jet AI (CallJetAI)",
+      "description": "How Jet AI (CallJetAI) handles onboarding, cancellation, and service issues for its subscriptions and setup.",
+      "robots": "index,follow",
+      "sitemap": true,
+      "changefreq": "yearly",
+      "priority": "0.3"
+    },
+    {
+      "path": "/work-with-us",
+      "title": "Book a Demo | Jet AI (CallJetAI) | AI Video Intake Walkthrough",
+      "description": "Book a 15-minute Jet AI (CallJetAI) walkthrough. Test the AI FaceTime visual intake live and see a quote wait for your approval.",
+      "robots": "index,follow",
+      "canonical": "https://calljetai.com/demo",
+      "sitemap": false
+    },
+    {
+      "path": "/login",
+      "title": "Sign In | Jet AI (CallJetAI)",
+      "description": "Business owner sign in for the Jet AI (CallJetAI) dashboard.",
+      "robots": "noindex",
+      "sitemap": false
+    },
+    {
+      "path": "/dashboard",
+      "title": "Owner Dashboard | Jet AI (CallJetAI)",
+      "description": "Business owner dashboard for Jet AI (CallJetAI).",
+      "robots": "noindex",
+      "sitemap": false
+    },
+    {
+      "path": "/404",
+      "title": "Page not found | Jet AI (CallJetAI)",
+      "description": "That page is not on the Jet AI (CallJetAI) site.",
+      "robots": "noindex",
+      "sitemap": false
+    }
+  ]
+}

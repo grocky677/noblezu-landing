@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useReducedMotion } from "../useReducedMotion";
 
 type Line = { text: string; italic?: boolean };
@@ -8,9 +8,11 @@ type HeadingProps = {
   id?: string;
   className?: string;
   as?: "h1" | "h2";
+  /** Visually hidden text inside the heading. Does not change the painted lines. */
+  srLabel?: string;
 };
 
-export function PopHeading({ lines, id, className, as = "h2" }: HeadingProps) {
+export function PopHeading({ lines, id, className, as = "h2", srLabel }: HeadingProps) {
   const ref = useRef<HTMLHeadingElement>(null);
   const reduced = useReducedMotion();
   const [shown, setShown] = useState(reduced);
@@ -42,7 +44,7 @@ export function PopHeading({ lines, id, className, as = "h2" }: HeadingProps) {
   let index = 0;
   return (
     <Tag id={id} ref={ref} className={["pop-heading", shown ? "is-in" : "", className].filter(Boolean).join(" ")}>
-      {lines.map((line) => {
+      {lines.map((line, lineIndex) => {
         const words = line.text.split(" ");
         const row = (
           <span key={line.text} className={line.italic ? "pop-line is-italic" : "pop-line"}>
@@ -57,7 +59,13 @@ export function PopHeading({ lines, id, className, as = "h2" }: HeadingProps) {
             })}
           </span>
         );
-        return row;
+        if (!srLabel || lineIndex !== 0) return row;
+        return (
+          <Fragment key={line.text}>
+            {row}
+            <span className="sr-only">{srLabel}</span>
+          </Fragment>
+        );
       })}
     </Tag>
   );
