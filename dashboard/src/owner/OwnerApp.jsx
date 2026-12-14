@@ -25,6 +25,7 @@ import {
   subscribeSubmissions,
 } from '../../../src/liveIntake.ts'
 import OwnerAgent from './OwnerAgent'
+import { safeMail, safeTel } from './safeLink'
 import './owner.css'
 
 const NAV = [
@@ -1037,9 +1038,9 @@ function BookingCard({ submission, onFinish, onCancel, onViewRecording }) {
         ) : null}
         {submission.phone || submission.email ? (
           <small className="od-meta" data-testid="booking-contact">
-            {submission.phone ? <a href={`tel:${submission.phone}`}>{submission.phone}</a> : null}
+            {safeTel(submission.phone) ? <a href={safeTel(submission.phone)}>{submission.phone}</a> : submission.phone || null}
             {submission.phone && submission.email ? ' · ' : null}
-            {submission.email ? <a href={`mailto:${submission.email}`}>{submission.email}</a> : null}
+            {safeMail(submission.email) ? <a href={safeMail(submission.email)}>{submission.email}</a> : submission.email || null}
           </small>
         ) : null}
       </div>

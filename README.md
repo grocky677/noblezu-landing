@@ -30,6 +30,10 @@ node scripts/check-brand.mjs
 
 `JET_MAILING_ADDRESS` is empty until a postal address is known. While it is empty, marketing and follow-up email must not be sent. `RETENTION_DAYS` defaults to 730: leads and recordings are kept for two years, then archived, and can be recovered. See `.env.example`. This site does not read those values.
 
+## Security headers
+
+`scripts/security-headers.mjs` is the one copy of the header values. `render.yaml` repeats them for a blueprint-managed static site. The live site does not apply that file today. `npm start` runs `server.mjs`, which serves `dist/` with those headers and the page fallback. It is not wired to Render. A person has to paste the headers in the Render dashboard or switch the service to this server.
+
 ## Render
 
 `render.yaml` is a static site: build command `npm ci && npm run build`, publish path `dist/`. Unknown paths rewrite to `index.html` so `/pricing`, `/demo`, and `/quote` survive a refresh. Real files win over that rewrite, including:
