@@ -251,7 +251,11 @@ export function Quote() {
         <div className="wrap demo-grid">
           <div className="demo-copy">
             <p className="eyebrow">Free quote</p>
-            <PopHeading as="h1" lines={[{ text: "Get a free" }, { text: "visual estimate.", italic: true }]} />
+            <PopHeading
+              as="h1"
+              srLabel="Jet AI."
+              lines={[{ text: "Get a free" }, { text: "visual estimate.", italic: true }]}
+            />
             <p className="lede">
               Show the problem from home. Jet drafts an itemized free estimate for your trade and sends it to the
               business owner. Nothing is booked until they approve it.

@@ -25,6 +25,7 @@ export function Showcase({ heroRef }: Props) {
             <PopHeading
               as="h1"
               className="hero-display"
+              srLabel="Jet AI."
               lines={[{ text: "Jet — The Virtual Agent" }, { text: "+ AI Estimate." }]}
             />
             <p className="lede hero-lede">

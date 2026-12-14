@@ -142,6 +142,7 @@ export function Demo() {
             <p className="eyebrow">Book a demo</p>
             <PopHeading
               as="h1"
+              srLabel="Jet AI."
               lines={[{ text: "Fifteen minutes." }, { text: "The intake, live.", italic: true }]}
             />
             <p className="lede">

@@ -5,13 +5,17 @@
    demo data in src/app/data.js and src/app/crm.js (see README).
    ------------------------------------------------------------------ */
 
+import seo from "../../src/seo-pages.json";
+
+const dashboardPage = seo.pages.find((page) => page.path === "/dashboard");
+
 export const BRAND = {
   /** Full product name: boot screen and dialogs. */
-  name: 'Jet',
+  name: "Jet",
   /** Short name used in sentences ("Log out of Jet?"). */
-  short: 'Jet',
-  /** Browser tab title. */
-  title: 'Jet — Business Owner Dashboard',
+  short: "Jet",
+  /** Browser tab title. Kept in sync with the dashboard document head. */
+  title: dashboardPage.title,
 }
 
 /** Money formatting for every amount in the app. */

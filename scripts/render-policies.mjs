@@ -1,4 +1,6 @@
 import { writeFileSync } from "node:fs";
+import { META_CSP } from "./security-headers.mjs";
+import { REDIRECT_SCRIPT, seoBlock } from "./seo-meta.mjs";
 
 const pages = [
   {
@@ -8,7 +10,7 @@ const pages = [
       "How the Jet website handles information, including AI visual intake, consented recordings, and New York privacy duties.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
-      <h1>Privacy Policy</h1>
+      <h1><span class="sr-only">Jet AI. </span>Privacy Policy</h1>
       <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
       <p>Jet (“we”, “us”) publishes this website for owners of service businesses. This policy explains what the site handles. It covers this website. A shop’s own customer work, once you become a client, is also covered by the agreement you sign.</p>
       <h2>The short version</h2>
@@ -61,7 +63,7 @@ const pages = [
     description: "Terms for using the Jet website and for the intake, receptionist, quoting, and chatbot services.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
-      <h1>Terms &amp; Conditions</h1>
+      <h1><span class="sr-only">Jet AI. </span>Terms &amp; Conditions</h1>
       <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
       <p>These terms apply to your use of the Jet website. By using the site you agree to them. If you do not agree, please do not use the site. If you become a client, the onboarding agreement you sign controls the paid service where it says more than this page.</p>
       <h2>About this website</h2>
@@ -98,7 +100,7 @@ const pages = [
     description: "The cookies and on-device storage used by the Jet website, and how to change your choice.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
-      <h1>Cookie Policy</h1>
+      <h1><span class="sr-only">Jet AI. </span>Cookie Policy</h1>
       <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
       <p>This page lists the cookies and similar browser storage used on the Jet website. We keep it simple: no advertising cookies, no analytics, and no tracking pixels.</p>
       <h2>Plain-English summary</h2>
@@ -152,7 +154,7 @@ const pages = [
     description: "Jet’s commitment to WCAG 2.1 Level AA and how to report a barrier on this website.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
-      <h1>Accessibility Statement</h1>
+      <h1><span class="sr-only">Jet AI. </span>Accessibility Statement</h1>
       <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
       <p>Jet wants people to be able to use this website, including people who use screen readers, keyboards, voice control, magnification, or other assistive technology. We aim to meet the Web Content Accessibility Guidelines (WCAG) 2.1 Level AA, and we treat that as part of accessibility under the Americans with Disabilities Act.</p>
       <h2>What we have done</h2>
@@ -183,7 +185,7 @@ const pages = [
     description: "How Jet handles onboarding, cancellation, and service issues for its subscriptions and setup.",
     body: `
       <p class="kicker">Effective date: December 12, 2026</p>
-      <h1>Refund &amp; Cancellation Policy</h1>
+      <h1><span class="sr-only">Jet AI. </span>Refund &amp; Cancellation Policy</h1>
       <p class="notice">Template notice: this page is a general, plain-English template for Jet. It is not legal advice. The owner should have it reviewed by a qualified New York attorney before relying on it.</p>
       <p>This page explains, in general terms, how cancellation and service issues work for Jet. Fees, billing periods, and notice periods are not set on this page. The ones that apply to you are the ones in the onboarding agreement you sign. This page does not limit rights you have under New York or federal law.</p>
       <h2>Onboarding and subscription terms</h2>
@@ -223,13 +225,17 @@ for (const page of pages) {
   const html = `<!DOCTYPE html>
 <html lang="en">
   <head>
+    <script>${REDIRECT_SCRIPT}</script>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#000000" />
     <meta name="color-scheme" content="dark" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
-    <title>${page.title} · Jet</title>
-    <meta name="description" content="${page.description}" />
+    <meta http-equiv="Content-Security-Policy" content="${META_CSP}" />
+${seoBlock("/" + page.file)
+  .split("\n")
+  .map((line) => `    ${line}`)
+  .join("\n")}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/policies.css" />
   </head>

@@ -2,6 +2,7 @@ import { execSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { applySeoBlock } from "./seo-meta.mjs";
 
 const root = process.cwd();
 const dist = path.join(root, "dist");
@@ -37,4 +38,6 @@ try {
 fs.mkdirSync(dist, { recursive: true });
 fs.cpSync(hold, path.join(dist, "dashboard"), { recursive: true });
 fs.rmSync(hold, { recursive: true, force: true });
+const dashboardHtml = path.join(dist, "dashboard", "index.html");
+fs.writeFileSync(dashboardHtml, applySeoBlock(fs.readFileSync(dashboardHtml, "utf8"), "/dashboard"));
 run("node scripts/inject-csp.mjs");
