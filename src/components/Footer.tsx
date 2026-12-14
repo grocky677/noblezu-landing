@@ -40,7 +40,7 @@ export function Footer({ onCookies }: Props) {
       <div className="wrap footer-base">
         <p>© 2026 Jet</p>
         <p>
-          <a href="mailto:hello@noblezu.com">Email Jet</a>
+          <a href="mailto:jayverh3@gmail.com">Email Jet</a>
         </p>
       </div>
     </footer>

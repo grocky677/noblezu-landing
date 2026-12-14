@@ -68,7 +68,7 @@ function mailtoFor(values: Values) {
     `Notes: ${values.notes.trim() || "None"}`,
   ];
   const subject = `Jet walkthrough — ${oneLine(values.business)}`;
-  return `mailto:hello@noblezu.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
+  return `mailto:jayverh3@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 const STEPS = [
