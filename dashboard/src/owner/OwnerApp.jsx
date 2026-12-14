@@ -24,6 +24,7 @@ import {
   subscribeSubmissions,
 } from '../../../src/liveIntake.ts'
 import OwnerAgent from './OwnerAgent'
+import { OwnerAppointments, OwnerEmail, OwnerFollowups, OwnerHours } from './OwnerOffice'
 import { safeMail, safeTel } from './safeLink'
 import './owner.css'
 
@@ -32,6 +33,7 @@ const NAV = [
   { id: 'reviews', label: 'Reviews & Quotes' },
   { id: 'recordings', label: 'Recordings' },
   { id: 'bookings', label: 'Bookings' },
+  { id: 'appointments', label: 'Appointments' },
   { id: 'clients', label: 'Clients' },
   { id: 'messages', label: 'Messages' },
   { id: 'calendar', label: 'Calendar' },
@@ -48,9 +50,20 @@ const DEFAULT_CHAPTERS = [
   { id: 'safety', label: 'Safety', seconds: 41 },
 ]
 
+function hashPath() {
+  return window.location.hash.replace(/^#\/?/, '').split('?')[0]
+}
+
 function viewFromHash() {
-  const id = window.location.hash.replace(/^#\/?/, '').split('?')[0]
+  const id = hashPath()
+  if (id === 'settings' || id.startsWith('settings/')) return 'settings'
   return NAV.some((item) => item.id === id) ? id : 'overview'
+}
+
+function settingsSection() {
+  const id = hashPath()
+  if (id === 'settings/email' || id === 'settings/hours' || id === 'settings/followups') return id.slice('settings/'.length)
+  return 'shop'
 }
 
 function parseDate(value) {
@@ -581,6 +594,7 @@ export default function OwnerApp() {
     reviews: 'Reviews & Quotes',
     recordings: 'Recordings',
     bookings: 'Bookings',
+    appointments: 'Appointments',
     clients: 'Clients',
     messages: 'Messages',
     calendar: 'Calendar',
@@ -776,7 +790,10 @@ export default function OwnerApp() {
   const go = (id) => {
     setView(id)
     const next = `#/${id}`
-    if (window.location.hash !== next) window.history.pushState(null, '', next)
+    if (window.location.hash !== next) {
+      window.history.pushState(null, '', next)
+      window.dispatchEvent(new Event('hashchange'))
+    }
   }
 
   const updateProfile = (next) => setProfile(saveProfile(next))
@@ -795,7 +812,7 @@ export default function OwnerApp() {
               type="button"
               aria-current={view === item.id ? 'page' : undefined}
               onClick={() => go(item.id)}
-              data-testid={['reviews', 'recordings', 'bookings', 'agent', 'messages'].includes(item.id) ? `nav-${item.id}` : undefined}
+              data-testid={['reviews', 'recordings', 'bookings', 'appointments', 'agent', 'messages'].includes(item.id) ? `nav-${item.id}` : undefined}
             >
               {item.label}
               {item.id === 'reviews' && pending.length > 0 ? (
@@ -888,6 +905,7 @@ export default function OwnerApp() {
             onViewRecording={viewRecording}
           />
         ) : null}
+        {view === 'appointments' ? <OwnerAppointments /> : null}
         {view === 'clients' ? <Clients approved={approved} /> : null}
         {view === 'messages' ? <Messages submissions={submissions} profile={profile} /> : null}
         {view === 'calendar' ? <Calendar submissions={approved} /> : null}
@@ -1811,9 +1829,45 @@ function Calendar({ submissions }) {
 }
 
 function Settings({ profile, onChange, onClear, exportMenu }) {
+  const [section, setSection] = useState(settingsSection)
+  useEffect(() => {
+    const onHash = () => setSection(settingsSection())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+  const openSection = (id) => {
+    setSection(id)
+    const next = id === 'shop' ? '#/settings' : `#/settings/${id}`
+    if (window.location.hash !== next) window.history.pushState(null, '', next)
+  }
   const set = (key, value) => onChange({ ...profile, [key]: value })
+  const tabs = [
+    ['shop', 'Shop', 'settings-tab-shop'],
+    ['email', 'Email', 'settings-tab-email'],
+    ['hours', 'Hours', 'settings-tab-hours'],
+    ['followups', 'Follow-ups', 'settings-tab-followups'],
+  ]
   return (
     <div className="od-settings">
+      <div className="od-filters od-settings-tabs" role="tablist" aria-label="Settings">
+        {tabs.map(([id, label, testId]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={section === id}
+            data-testid={testId}
+            onClick={() => openSection(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {section === 'email' ? <OwnerEmail /> : null}
+      {section === 'hours' ? <OwnerHours /> : null}
+      {section === 'followups' ? <OwnerFollowups /> : null}
+      {section === 'shop' ? (
+      <>
       <section>
         <header>
           <h2>Shop profile</h2>
@@ -1874,6 +1928,8 @@ function Settings({ profile, onChange, onClear, exportMenu }) {
           Move all leads to Deleted
         </button>
       </section>
+      </>
+      ) : null}
     </div>
   )
 }

@@ -1518,6 +1518,173 @@
 .od-confirm-actions {
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   margin-top: 16px;
+}
+
+.od-settings-tabs {
+  margin-top: 0;
+}
+
+.od-settings-tabs button {
+  min-height: 44px;
+}
+
+.od-office {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.od-office input,
+.od-office select,
+.od-office textarea,
+.od-appt select {
+  font-size: 16px;
+}
+
+.od-field textarea {
+  width: 100%;
+  min-height: 84px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--page);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.od-howto {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.od-howto p,
+.od-howto li {
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.od-howto ol {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.od-howto a {
+  color: var(--ink);
+}
+
+.od-hours {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.od-hours-day {
+  display: grid;
+  grid-template-columns: minmax(6.5rem, 8rem) auto minmax(0, 1fr);
+  gap: 8px 12px;
+  align-items: center;
+  min-height: 44px;
+}
+
+.od-hours-times {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.od-hours-times input {
+  min-height: 44px;
+  min-width: 7.5rem;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.od-hours-day label,
+.od-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  min-height: 44px;
+  line-height: 1.4;
+}
+
+.od-check input,
+.od-hours-day input[type='checkbox'] {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-top: 0.15rem;
+  flex: 0 0 auto;
+}
+
+.od-office .od-actions button,
+.od-appt-actions button {
+  min-height: 44px;
+}
+
+.od-appt {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--page);
+}
+
+.od-appt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: 0 1 280px;
+}
+
+.od-appt-actions select,
+.od-office select {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--page);
+  color: var(--ink);
+}
+
+@media (max-width: 640px) {
+  .od-hours-day,
+  .od-appt,
+  .od-appt-actions {
+    grid-template-columns: 1fr;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .od-appt-actions {
+    flex-basis: auto;
+    justify-content: flex-start;
+  }
+
+  .od-hours-times input,
+  .od-appt-actions select {
+    width: 100%;
+  }
+
+  .od-confirm-actions {
+    justify-content: stretch;
+  }
+
+  .od-confirm-actions button {
+    flex: 1 1 auto;
+  }
 }
