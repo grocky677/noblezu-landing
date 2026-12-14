@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { clearOwnerSession, readOwnerSession, signOutAndLeave } from '../auth'
+import { loginHref } from '../../../src/ownerSession.ts'
 import {
   adoptRemoteStatus,
   approveSubmission,
@@ -15,6 +16,7 @@ import {
   holdSubmission,
   isRetiredSubmission,
   loadProfile,
+  ownerSessionLost,
   money,
   quoteTotal,
   recoverSubmission,
@@ -594,11 +596,20 @@ export default function OwnerApp() {
       if (stopped || document.visibilityState === 'hidden') return
       Promise.all([fetchRemoteEstimates('active'), fetchRemoteEstimates('deleted')]).then(([active, deleted]) => {
         if (stopped) return
+        if (ownerSessionLost()) {
+          // Session expired: stop the 5s refresh and go to sign-in once, no retry loop.
+          stopped = true
+          window.clearTimeout(timer)
+          clearOwnerSession()
+          window.location.replace(loginHref())
+          return
+        }
         if (active) setRemoteActive(active.filter((item) => !isRetiredSubmission(item)))
         if (deleted) setRemoteDeleted(deleted.filter((item) => isRetiredSubmission(item)))
       })
     }
     const tick = () => {
+      if (stopped) return
       pull()
       timer = window.setTimeout(tick, 5000)
     }

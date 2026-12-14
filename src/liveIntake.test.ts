@@ -11,6 +11,7 @@ import {
   deleteRemoteEstimates,
   deleteSubmission,
   fetchRemoteEstimates,
+  ownerSessionLost,
   patchEstimate,
   publishEstimate,
   releaseOwnerIntake,
@@ -139,5 +140,16 @@ describe("liveIntake source", () => {
     expect(source).not.toContain("ownerId=demo");
     expect(source).not.toContain('ownerId: "demo"');
     expect(source).not.toContain("|| \"demo\"");
+  });
+});
+
+describe("owner refresh on an expired session", () => {
+  it("flags the session as lost on 401 and clears it on the next success", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Sign in required." }), { status: 401 })));
+    expect(await fetchRemoteEstimates("active")).toBeNull();
+    expect(ownerSessionLost()).toBe(true);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ok: true, estimates: [] }), { status: 200 })));
+    expect(await fetchRemoteEstimates("active")).toEqual([]);
+    expect(ownerSessionLost()).toBe(false);
   });
 });

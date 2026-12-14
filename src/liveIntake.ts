@@ -1266,6 +1266,13 @@ export async function cancelBooking(id: string, fallback?: Submission): Promise<
 }
 
 /** Null means the request failed. An empty array is a real empty desk. */
+let remoteSessionLost = false;
+
+/** True after the API answered 401: the owner's session is gone, so stop polling. */
+export function ownerSessionLost(): boolean {
+  return remoteSessionLost;
+}
+
 export async function fetchRemoteEstimates(view: "active" | "deleted" = "active"): Promise<Submission[] | null> {
   if (typeof fetch !== "function") return null;
   try {
@@ -1273,7 +1280,9 @@ export async function fetchRemoteEstimates(view: "active" | "deleted" = "active"
       cache: "no-store",
       token: scope.token || undefined,
     });
+    if (response.status === 401) remoteSessionLost = true;
     if (!response.ok) return null;
+    remoteSessionLost = false;
     const data = (await response.json()) as { estimates?: unknown };
     if (!data || !Array.isArray(data.estimates)) return null;
     return data.estimates.flatMap((item) => {
