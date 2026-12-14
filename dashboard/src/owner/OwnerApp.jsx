@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { clearOwnerSession, readOwnerSession } from '../auth'
+import { readOwnerSession, signOutAndLeave } from '../auth'
 import {
   TRADES,
   adoptRemoteStatus,
@@ -702,8 +702,7 @@ export default function OwnerApp() {
             type="button"
             className="od-signout"
             onClick={() => {
-              clearOwnerSession()
-              window.location.assign('/login')
+              void signOutAndLeave()
             }}
           >
             Sign out
@@ -764,7 +763,6 @@ export default function OwnerApp() {
         {view === 'agent' ? (
           <OwnerAgent
             ownerId={ownerId}
-            token={session?.token || ''}
             ownerName={profile.ownerName || session?.ownerName || ''}
             businessName={profile.businessName || ''}
             snapshot={dashboardSnapshot}
