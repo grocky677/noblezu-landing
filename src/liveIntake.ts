@@ -492,9 +492,9 @@ function reloadSnapshot() {
 
 function usableOwner(session?: OwnerSession | null) {
   const ownerId = typeof session?.ownerId === "string" ? session.ownerId.trim() : "";
-  const token = typeof session?.token === "string" ? session.token.trim() : "";
-  if (!token || !ownerId || ownerId.toLowerCase() === "demo") return null;
-  return { ownerId, token };
+  // The session cookie is httpOnly, so a bound owner is known by its id only.
+  if (!ownerId || ownerId.toLowerCase() === "demo") return null;
+  return { ownerId, token: "" };
 }
 
 /** Dashboard startup. The quote page does not call this, so a visitor copy stays on this device. */

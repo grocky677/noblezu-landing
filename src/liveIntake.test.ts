@@ -102,10 +102,9 @@ describe("owner calls never request ownerId=demo", () => {
     }
   });
 
-  it("does not treat a demo or token-less session as an owner", () => {
+  it("does not treat a demo session as an owner", () => {
     bindOwnerIntake({ ownerId: "demo", email: "a@example.test" });
     bindOwnerIntake({ token: "tok", ownerId: "demo" });
-    bindOwnerIntake({ token: "", ownerId: "owner-bee" });
     expect(localStorage.getItem("jet_live_submissions_v1:demo")).toBeNull();
   });
 });
