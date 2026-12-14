@@ -711,7 +711,7 @@ export default function OwnerApp() {
     setIncludeDeleted(false)
     setLeadView('active')
     setDeletedError('')
-    window.location.assign('/login')
+    // signOutAndLeave ends the server session first, then goes to /login.
   }
 
   const cancelLeadBooking = async (submission) => {
