@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SESSION_KEY } from '../auth'
 import { bindOwnerIntake, deleteSubmission, releaseOwnerIntake } from '../../../src/liveIntake.ts'
+import { rememberOwnerForTests } from '../../../src/ownerSession.ts'
 import OwnerApp from './OwnerApp'
 
 const API = 'https://visual-intake-demo.onrender.com/api/dashboard/estimates'
@@ -29,7 +30,10 @@ function lead(id, name, extra = {}) {
   }
 }
 
+let currentOwner = 'owner-a'
 function sessionFor(ownerId) {
+  currentOwner = ownerId
+  rememberOwnerForTests({ ownerId, ownerName: ownerId, email: ownerId + '@example.test', csrfToken: 'csrf-' + ownerId })
   localStorage.setItem(
     SESSION_KEY,
     JSON.stringify({ token: `tok-${ownerId}`, ownerId, ownerName: ownerId, email: `${ownerId}@example.test` }),
@@ -61,8 +65,8 @@ describe('OwnerApp delete, recover, and export', () => {
       vi.fn(async (url, init) => {
         const target = new URL(String(url))
         const method = init?.method || 'GET'
-        const token = new Headers(init?.headers).get('Authorization') || ''
-        const ownerId = token.replace('Bearer tok-', '')
+        const csrf = new Headers(init?.headers).get('X-Jet-CSRF') || ''
+        const ownerId = init?.credentials === 'include' ? (csrf ? csrf.replace('csrf-', '') : currentOwner) : ''
         const mine = owners[ownerId] || []
         if (target.pathname.endsWith('/recover')) {
           const id = decodeURIComponent(target.pathname.split('/').at(-2))
@@ -135,7 +139,8 @@ describe('OwnerApp delete, recover, and export', () => {
     const recovers = vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes('/recover'))
     expect(recovers.length).toBe(1)
     expect(recovers[0][1].method).toBe('POST')
-    expect(new Headers(recovers[0][1].headers).get('Authorization')).toBe('Bearer tok-owner-a')
+    expect(recovers[0][1].credentials).toBe('include')
+    expect(new Headers(recovers[0][1].headers).get('X-Jet-CSRF')).toBe('csrf-owner-a')
     expect(String(recovers[0][0])).not.toContain('ownerId')
   })
 
@@ -183,7 +188,7 @@ describe('OwnerApp delete, recover, and export', () => {
     expect(csvUrl.searchParams.get('include')).toBe('leads,recordings')
     expect(csvUrl.searchParams.get('deleted')).toBe('0')
     expect(csvUrl.searchParams.has('ownerId')).toBe(false)
-    expect(new Headers(csvCall[1].headers).get('Authorization')).toBe('Bearer tok-owner-a')
+    expect(csvCall[1].credentials).toBe('include')
     expect(downloads.at(-1)).toBe('jet-leads-owner-a-2026-12-14.csv')
 
     await user.click(screen.getByTestId('export-deleted'))

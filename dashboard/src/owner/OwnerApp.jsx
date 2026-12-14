@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { clearOwnerSession, readOwnerSession } from '../auth'
+import { clearOwnerSession, readOwnerSession, signOutAndLeave } from '../auth'
 import {
   TRADES,
   adoptRemoteStatus,
@@ -698,6 +698,7 @@ export default function OwnerApp() {
   }
 
   const signOut = () => {
+    void signOutAndLeave()
     releaseOwnerIntake()
     clearOwnerSession()
     setSession(null)

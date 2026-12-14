@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react'
 import { AI_AGENT_URL, ownerFetch } from '../../../src/ownerApi.ts'
 
+export function postOwnerAdvisor(history, ownerName, snapshot) {
+  return ownerFetch(AI_AGENT_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      messages: history.map((item) => ({ role: item.role, content: item.content })),
+      ownerName: ownerName?.trim() || '',
+      dashboardSnapshot: snapshot,
+    }),
+  })
+}
+
 const STARTERS = [
   'How is my CRM looking right now?',
   'What should I improve to close more quotes?',
@@ -127,16 +139,7 @@ export default function OwnerAgent({ ownerId, token, ownerName, businessName, sn
     setError('')
     setPending(true)
     try {
-      const response = await ownerFetch(AI_AGENT_URL, {
-        method: 'POST',
-        token: token || undefined,
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: history.map((item) => ({ role: item.role, content: item.content })),
-          ownerName: ownerName?.trim() || '',
-          dashboardSnapshot: snapshot,
-        }),
-      })
+      const response = await postOwnerAdvisor(history, ownerName, snapshot)
       if (!response.ok) {
         setError(OFFLINE)
         return

@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SESSION_KEY, readOwnerSession, requireOwnerSession } from "../dashboard/src/auth.js";
+import { clearOwnerMemory, rememberOwnerForTests } from "./ownerSession";
 
 describe("readOwnerSession", () => {
   beforeEach(() => {
     localStorage.clear();
+    clearOwnerMemory();
   });
 
-  it("rejects a missing token, a missing owner, and a demo owner", () => {
-    expect(readOwnerSession()).toBeNull();
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ email: "a@example.test", ownerId: "demo" }));
-    expect(readOwnerSession()).toBeNull();
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok", ownerId: "demo" }));
-    expect(readOwnerSession()).toBeNull();
-    localStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok" }));
+  it("ignores localStorage and rejects a missing or demo owner", () => {
     expect(readOwnerSession()).toBeNull();
     localStorage.setItem(SESSION_KEY, JSON.stringify({ token: "tok", ownerId: "owner-bee", email: "bee@example.test" }));
-    expect(readOwnerSession()).toMatchObject({ token: "tok", ownerId: "owner-bee", email: "bee@example.test" });
+    expect(readOwnerSession()).toBeNull();
+    rememberOwnerForTests({ ownerId: "demo", ownerName: "", email: "", csrfToken: "" });
+    expect(readOwnerSession()).toBeNull();
+    rememberOwnerForTests({ ownerId: "owner-bee", ownerName: "Bee", email: "bee@example.test", csrfToken: "c" });
+    expect(readOwnerSession()).toMatchObject({ ownerId: "owner-bee", email: "bee@example.test" });
   });
 
   it("sends a visitor with no session to /login", () => {

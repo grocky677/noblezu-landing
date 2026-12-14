@@ -1,74 +1,6 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
-import { AUTH_LOGIN_URL } from "../ownerApi";
+import { useId, useState, type FormEvent } from "react";
 import { RouteLink } from "../router";
-
-export const SESSION_KEY = "jet_owner_session";
-const AUTH_URL = AUTH_LOGIN_URL;
-const INVALID = "Invalid email or password.";
-const UNAVAILABLE = "Sign-in is unavailable, try again.";
-
-type LoginResponse = {
-  ok?: unknown;
-  token?: unknown;
-  ownerId?: unknown;
-  ownerName?: unknown;
-  email?: unknown;
-};
-
-export function hasOwnerSession(raw: string | null) {
-  if (!raw) return false;
-  try {
-    const data = JSON.parse(raw) as { token?: unknown; ownerId?: unknown };
-    const token = typeof data?.token === "string" ? data.token.trim() : "";
-    const ownerId = typeof data?.ownerId === "string" ? data.ownerId.trim() : "";
-    return Boolean(token) && Boolean(ownerId) && ownerId.toLowerCase() !== "demo";
-  } catch {
-    return false;
-  }
-}
-
-export async function signInOwner(
-  email: string,
-  password: string,
-  deps: { fetch?: typeof fetch; assign?: (href: string) => void; now?: () => number } = {},
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const fetchImpl = deps.fetch ?? fetch;
-  const assign = deps.assign ?? ((href: string) => window.location.assign(href));
-  const now = deps.now ?? Date.now;
-  const submittedEmail = email.trim();
-  try {
-    const response = await fetchImpl(AUTH_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: submittedEmail, password }),
-    });
-
-    if (response.status >= 500) return { ok: false, error: UNAVAILABLE };
-    if (response.status !== 200) return { ok: false, error: INVALID };
-
-    const data = (await response.json()) as LoginResponse;
-    const ownerId = typeof data.ownerId === "string" ? data.ownerId.trim() : "";
-    if (data?.ok !== true || typeof data.token !== "string" || !data.token || !ownerId || ownerId.toLowerCase() === "demo") {
-      return { ok: false, error: INVALID };
-    }
-    const ownerEmail = typeof data.email === "string" && data.email.trim() ? data.email.trim() : submittedEmail;
-    const ownerName = typeof data.ownerName === "string" ? data.ownerName : "";
-    localStorage.setItem(
-      SESSION_KEY,
-      JSON.stringify({
-        token: data.token,
-        ownerId,
-        ownerName,
-        email: ownerEmail,
-        loggedInAt: now(),
-      }),
-    );
-    assign("/dashboard/");
-    return { ok: true };
-  } catch {
-    return { ok: false, error: UNAVAILABLE };
-  }
-}
+import { submitOwnerLogin } from "../ownerSession";
 
 export function Login() {
   const emailId = useId();
@@ -79,19 +11,18 @@ export function Login() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (hasOwnerSession(localStorage.getItem(SESSION_KEY))) {
-      window.location.replace("/dashboard/");
-    }
-  }, []);
-
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setBusy(true);
-    const result = await signInOwner(email, password);
-    if (!result.ok) {
-      setError(result.error);
+    try {
+      const ok = await submitOwnerLogin(email.trim(), password, (href) => window.location.assign(href));
+      if (!ok) {
+        setError("Invalid email or password.");
+        setBusy(false);
+      }
+    } catch {
+      setError("Invalid email or password.");
       setBusy(false);
     }
   }
