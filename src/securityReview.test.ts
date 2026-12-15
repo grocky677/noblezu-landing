@@ -32,4 +32,35 @@ describe("browser security review", () => {
     expect(router).toContain('"/login"');
     expect(router).not.toMatch(/\/debug|\/admin/);
   });
+
+  it("gitignores local env files and keeps the example free of values", () => {
+    for (const file of [".gitignore", "dashboard/.gitignore"]) {
+      const ignore = readFileSync(file, "utf8");
+      expect(ignore).toMatch(/^\.env$/m);
+      expect(ignore).toMatch(/^\.env\.\*$/m);
+      expect(ignore).toMatch(/^!\.env\.example$/m);
+    }
+
+    const example = readFileSync(".env.example", "utf8");
+    const names = [];
+    for (const line of example.split("\n")) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#")) continue;
+      expect(trimmed).toMatch(/^[A-Z][A-Z0-9_]*=$/);
+      names.push(trimmed.slice(0, -1));
+    }
+    expect(names).toEqual(
+      expect.arrayContaining(["VITE_API_BASE", "VITE_API_SAME_ORIGIN", "JET_MAILING_ADDRESS", "RETENTION_DAYS"]),
+    );
+
+    const sources = [
+      ...files("src", [".ts", ".tsx"]),
+      ...files("dashboard/src", [".js", ".jsx"]),
+      ...files("scripts", [".mjs", ".js", ".sh"]),
+    ];
+    const combined = sources.map((file) => readFileSync(file, "utf8")).join("\n");
+    expect(combined).not.toMatch(/VITE_[A-Z0-9_]*(?:SECRET|PASSWORD|PRIVATE|API_KEY)/);
+    expect(combined).not.toMatch(/\b[A-Z0-9_]*(?:DIGEST|SECRET|PASSWORD|API_KEY)\s*=\s*["'][a-f0-9]{32,}["']/i);
+    expect(combined).not.toMatch(/-----BEGIN [A-Z ]*PRIVATE KEY-----/);
+  });
 });

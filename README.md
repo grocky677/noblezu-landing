@@ -26,9 +26,13 @@ node scripts/check-bundle.mjs
 node scripts/check-brand.mjs
 ```
 
-## Config the owner sets on the API service
+## Config
 
-`JET_MAILING_ADDRESS` is empty until a postal address is known. While it is empty, marketing and follow-up email must not be sent. `RETENTION_DAYS` defaults to 730: leads and recordings are kept for two years, then archived, and can be recovered. See `.env.example`. This site does not read those values.
+Local development reads a gitignored `.env`. Vite loads it for `npm run dev` and `npm run build`. `.env.example` lists the names and has no values. Copy it to `.env` and fill in only what this machine needs.
+
+A name that starts with `VITE_` is compiled into the pages visitors download. Those names are for public settings, such as `VITE_API_BASE` (empty means `https://api.calljetai.com`). Do not put a secret, password, or private token in a `VITE_` variable. A secret has to stay on the API service.
+
+`JET_MAILING_ADDRESS` is empty until a postal address is known. While it is empty, marketing and follow-up email must not be sent. `RETENTION_DAYS` defaults to 730 when unset: leads and recordings are kept for two years, then archived, and can be recovered. This site does not read those values. Set them on the API service.
 
 ## Security headers
 
