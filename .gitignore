@@ -7,3 +7,8 @@ dashboard/dist
 .vite
 playwright-report
 test-results
+
+# Local environment files. .env.example is the name-only template.
+.env
+.env.*
+!.env.example
