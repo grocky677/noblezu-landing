@@ -42,22 +42,18 @@ const FIELD_ORDER: (keyof Values)[] = ["name", "phone", "email", "address", "tra
 
 const STEPS = [
   {
-    n: "01",
     title: "The trade",
     body: "HVAC, plumbing, roofing, auto detailing, or home services. The estimate follows the work you actually need.",
   },
   {
-    n: "02",
     title: "The problem",
     body: "Describe the equipment and what it is doing. A photo or a short video is optional.",
   },
   {
-    n: "03",
     title: "The free estimate",
     body: "You get an itemized AI estimate on this page, marked pending until the owner approves it.",
   },
   {
-    n: "04",
     title: "The owner",
     body: "The business owner reviews the intake, edits the price if needed, and sends the official quote.",
   },
@@ -262,12 +258,9 @@ export function Quote() {
             </p>
             <ol className="steps">
               {STEPS.map((step) => (
-                <li key={step.n}>
-                  <span>{step.n}</span>
-                  <div>
-                    <h2>{step.title}</h2>
-                    <p>{step.body}</p>
-                  </div>
+                <li key={step.title}>
+                  <h2>{step.title}</h2>
+                  <p>{step.body}</p>
                 </li>
               ))}
             </ol>

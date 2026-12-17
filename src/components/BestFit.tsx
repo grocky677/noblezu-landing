@@ -4,12 +4,48 @@ import { RouteLink } from "../router";
 import { useReducedMotion } from "../useReducedMotion";
 
 const CATEGORIES = [
-  { title: "HVAC", body: "Furnaces, AC condensers, heat pumps & ductless installs" },
-  { title: "Plumbing", body: "Water heaters, leaks, repipes & fixture replacements" },
-  { title: "Roofing", body: "Storm damage, shingle wear, flashing & full replacements" },
-  { title: "Fence & Gate Pros", body: "Privacy, vinyl, chain link & custom gate installs" },
-  { title: "Auto Detailing", body: "Paint correction, ceramic coating & interior restorations" },
-  { title: "Home Services", body: "Electrical, garage doors, remodeling & general trades" },
+  {
+    title: "HVAC",
+    body: "Furnaces, AC condensers, heat pumps & ductless installs",
+    image: "/assets/trades/hvac.jpg",
+    alt: "Technician servicing an outdoor air conditioner",
+    focus: "68% 42%",
+  },
+  {
+    title: "Plumbing",
+    body: "Water heaters, leaks, repipes & fixture replacements",
+    image: "/assets/trades/plumbing.jpg",
+    alt: "Plumber replacing a drainpipe under a sink",
+    focus: "34% 42%",
+  },
+  {
+    title: "Roofing",
+    body: "Storm damage, shingle wear, flashing & full replacements",
+    image: "/assets/trades/roofing.jpg",
+    alt: "Roofer installing architectural shingles",
+    focus: "46% 36%",
+  },
+  {
+    title: "Fence & Gate Pros",
+    body: "Privacy, vinyl, chain link & custom gate installs",
+    image: "/assets/trades/fence.jpg",
+    alt: "Contractor installing a cedar wood privacy fence",
+    focus: "24% 40%",
+  },
+  {
+    title: "Auto Detailing",
+    body: "Paint correction, ceramic coating & interior restorations",
+    image: "/assets/trades/auto-body.jpg",
+    alt: "Technician repairing a dented glossy car door",
+    focus: "40% 42%",
+  },
+  {
+    title: "Home Services",
+    body: "Electrical, garage doors, remodeling & general trades",
+    image: "/assets/trades/home-services.jpg",
+    alt: "Technician inspecting a residential electrical panel and garage wiring",
+    focus: "62% 40%",
+  },
 ] as const;
 
 const SHOP_COPY =
@@ -55,7 +91,7 @@ export function BestFit() {
       <div className="best-fit-pin">
         <GravityWell />
         <div className="wrap best-fit-copy">
-          <p className="eyebrow">02 / The shop</p>
+          <p className="eyebrow">The shop</p>
           <h2 id="shop-heading" className="shop-title">
             Stop sending trucks just to look.
           </h2>
@@ -79,8 +115,13 @@ export function BestFit() {
           <div className={shown ? "best-fit-track is-in" : "best-fit-track"}>
             {CATEGORIES.map((item) => (
               <article key={item.title} className="best-fit-card">
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
+                <div className="best-fit-photo">
+                  <img src={item.image} alt={item.alt} width={1152} height={864} style={{ objectPosition: item.focus }} />
+                </div>
+                <div className="best-fit-card-copy">
+                  <h3>{item.title}</h3>
+                  <p>{item.body}</p>
+                </div>
               </article>
             ))}
           </div>

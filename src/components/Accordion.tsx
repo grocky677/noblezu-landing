@@ -43,7 +43,7 @@ export function Accordion({ items, label }: Props) {
               aria-hidden={expanded ? undefined : true}
               className="faq-panel"
             >
-              <div className="faq-panel-inner">{item.a}</div>
+              <div className="faq-panel-inner">{typeof item.a === "string" ? <p>{item.a}</p> : item.a}</div>
             </div>
           </div>
         );

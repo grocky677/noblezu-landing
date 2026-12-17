@@ -66,7 +66,7 @@ export function Numbers() {
     <section className="band numbers" id="numbers" aria-labelledby="numbers-heading" data-testid="numbers">
       <div className="wrap numbers-grid">
         <div>
-          <p className="eyebrow">04 / The numbers</p>
+          <p className="eyebrow">The numbers</p>
           <PopHeading
             id="numbers-heading"
             lines={[{ text: "Ask what" }, { text: "the numbers say.", italic: true }]}

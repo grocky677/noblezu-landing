@@ -44,7 +44,7 @@ export function Faq() {
     <section className="band faq" id="questions" aria-labelledby="faq-heading" data-testid="faq">
       <div className="wrap faq-grid">
         <div>
-          <p className="eyebrow">05 / Questions</p>
+          <p className="eyebrow">Questions</p>
           <PopHeading id="faq-heading" lines={[{ text: "Before" }, { text: "you book.", italic: true }]} />
         </div>
         <Accordion items={ITEMS} label="Questions before you book" />

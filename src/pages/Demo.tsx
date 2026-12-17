@@ -73,22 +73,18 @@ function mailtoFor(values: Values) {
 
 const STEPS = [
   {
-    n: "01",
     title: "The shop",
     body: "You tell us the trade and which jobs should not need a look-only visit.",
   },
   {
-    n: "02",
     title: "The live intake",
     body: "We open the AI FaceTime link on the call and run a visual intake together.",
   },
   {
-    n: "03",
     title: "The approval gate",
     body: "You watch a sample quote draft from a pricebook and stop until you would approve it.",
   },
   {
-    n: "04",
     title: "The fit",
     body: "We map the link, the Growth Suite, or the full site onto the website and the phone you use now.",
   },
@@ -151,12 +147,9 @@ export function Demo() {
             </p>
             <ol className="steps">
               {STEPS.map((step) => (
-                <li key={step.n}>
-                  <span>{step.n}</span>
-                  <div>
-                    <h2>{step.title}</h2>
-                    <p>{step.body}</p>
-                  </div>
+                <li key={step.title}>
+                  <h2>{step.title}</h2>
+                  <p>{step.body}</p>
                 </li>
               ))}
             </ol>
