@@ -33,20 +33,25 @@ const ASKS = [
 ] as const;
 
 function Answer({ item }: { item: (typeof ASKS)[number] }) {
-  const [before, after] = splitMark(item.body, item.mark);
+  const inLead = item.lead.includes(item.mark);
   return (
     <p>
-      <strong>{item.lead}</strong> {before}
-      <mark>{item.mark}</mark>
-      {after}
+      <strong>{inLead ? highlight(item.lead, item.mark) : item.lead}</strong>{" "}
+      {inLead ? item.body : highlight(item.body, item.mark)}
     </p>
   );
 }
 
-function splitMark(body: string, mark: string): [string, string] {
-  const index = body.indexOf(mark);
-  if (index < 0) return [body, ""];
-  return [body.slice(0, index), body.slice(index + mark.length)];
+function highlight(text: string, phrase: string) {
+  const index = text.indexOf(phrase);
+  if (index < 0) return text;
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark>{phrase}</mark>
+      {text.slice(index + phrase.length)}
+    </>
+  );
 }
 
 export function Numbers() {
