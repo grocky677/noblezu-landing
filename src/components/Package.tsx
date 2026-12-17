@@ -4,22 +4,18 @@ import { RouteLink } from "../router";
 
 const INCLUDED = [
   {
-    n: "01",
     title: "AI Video Agent",
     body: "Live video call intake and equipment inspection, on a hosted link or one line on the site you already have.",
   },
   {
-    n: "02",
     title: "AI Quoting Agent",
     body: "Builds free itemized estimates straight from the call, using your pricing, and holds them until you approve.",
   },
   {
-    n: "03",
     title: "AI Lead Messenger",
     body: "Sends messages, quotes, and books appointments once the owner approves.",
   },
   {
-    n: "04",
     title: "Owner Dashboard",
     body: "Review the calendar, today’s calls, video walkthroughs, and booked appointments, then approve the estimate.",
   },
@@ -56,12 +52,9 @@ export function Package({ id = "services", heading = "h2" }: { id?: string; head
         </PopBlock>
         <ol className="package-list">
           {INCLUDED.map((item) => (
-            <li key={item.n}>
-              <span>{item.n}</span>
-              <div>
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
-              </div>
+            <li key={item.title}>
+              <h3>{item.title}</h3>
+              <p>{item.body}</p>
             </li>
           ))}
         </ol>

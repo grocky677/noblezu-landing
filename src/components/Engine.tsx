@@ -4,7 +4,6 @@ import { PopHeading } from "./PopHeading";
 const CARDS = [
   {
     id: "facetime",
-    num: "01",
     title: "AI FaceTime Visual Intake",
     body: "A hosted link, or one line on the website you already run. Wix, GoDaddy, WordPress, Squarespace, or custom. No remodel.",
     device: (
@@ -20,7 +19,6 @@ const CARDS = [
   },
   {
     id: "quote",
-    num: "02",
     title: "Automated Quoting & Custom Pricebook",
     body: "The quoting agent reads the intake and checks it against your book. The customer does not see a price until you approve it.",
     device: (
@@ -46,7 +44,6 @@ const CARDS = [
   },
   {
     id: "phone",
-    num: "03",
     title: "24/7 AI Phone Receptionist",
     body: "Answers, qualifies, and can book when the office is dark. A person is still one email away for anything the line should not decide.",
     device: (
@@ -74,7 +71,7 @@ export function Engine() {
   return (
     <section className="band band-dark engine" id="engine" aria-labelledby="engine-heading" data-testid="engine">
       <div className="wrap">
-        <p className="eyebrow eyebrow-light">03 / The engine</p>
+        <p className="eyebrow eyebrow-light">The engine</p>
         <PopHeading
           id="engine-heading"
           lines={[
@@ -91,7 +88,6 @@ export function Engine() {
                 className={dim ? "engine-card is-dim" : hot === card.id ? "engine-card is-hot" : "engine-card"}
                 onPointerEnter={() => setHot(card.id)}
               >
-                <p className="engine-num">{card.num}</p>
                 <h3>{card.title}</h3>
                 <p>{card.body}</p>
                 {card.device}

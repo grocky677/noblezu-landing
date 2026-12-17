@@ -977,16 +977,8 @@ section[id],
   transition: opacity 420ms var(--ease), transform 420ms var(--ease), border-color 420ms var(--ease), background 420ms var(--ease);
 }
 
-.engine-num {
-  margin: 0;
-  color: #c9c3b6;
-  font-size: 0.75rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-}
-
 .engine-card h3 {
-  margin: 0.7rem 0 0;
+  margin: 0;
   font-family: var(--serif);
   font-size: clamp(1.7rem, 2vw, 2.15rem);
   font-weight: 400;
@@ -1185,7 +1177,7 @@ section[id],
 .ask-panel-inner p,
 .faq-panel-inner p {
   margin: 0.85rem 0 0.2rem;
-  color: var(--muted);
+  color: #f7f7f5;
   line-height: 1.6;
 }
 
@@ -1194,8 +1186,8 @@ section[id],
 }
 
 mark {
-  background: var(--yellow);
-  color: var(--ink);
+  background: #ffffff;
+  color: #101113;
   border-radius: 0.25rem;
   padding: 0.02em 0.28em;
 }
@@ -1385,8 +1377,8 @@ mark {
 .faq-panel-inner p {
   margin: 0 0 1rem 0.85rem;
   max-width: 40rem;
-  color: var(--muted);
-  line-height: 1.6;
+  color: #f7f7f5;
+  line-height: 1.65;
 }
 
 .close-band {
@@ -1542,16 +1534,7 @@ mark {
 }
 
 .steps li {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.85rem;
   margin-top: 1rem;
-}
-
-.steps span {
-  font-family: var(--serif);
-  font-size: 1.4rem;
-  letter-spacing: -0.03em;
 }
 
 .steps h2 {
@@ -2038,7 +2021,26 @@ mark {
   }
 
   .close-band {
-    min-height: 620px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+    align-content: start;
+    place-items: stretch;
+    min-height: 0;
+    padding: 4.25rem var(--pad) 2.4rem;
+  }
+
+  .close-band .close-copy {
+    grid-column: 1 / -1;
+    order: -1;
+    width: 100%;
+    max-width: none;
+    padding: 0 0 0.35rem;
+  }
+
+  .close-band .float-card {
+    position: static;
+    width: auto;
   }
 }
 
@@ -2293,7 +2295,6 @@ h3,
 }
 
 .eyebrow-light,
-.engine-num,
 .engine-card > p,
 .device-kicker,
 .device-live,
@@ -2678,21 +2679,12 @@ h3,
 }
 
 .package-list li {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.9rem;
-  padding: 1rem 1.1rem;
+  padding: 1rem 1.15rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .package-list li:first-child {
   border-top: 0;
-}
-
-.package-list span {
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  color: var(--quiet);
 }
 
 .package-list h3 {
@@ -2704,8 +2696,8 @@ h3,
 
 .package-list p {
   margin: 0.3rem 0 0;
-  color: var(--muted);
-  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.9);
+  line-height: 1.5;
 }
 
 .pop-heading .pop-line {
@@ -3328,26 +3320,15 @@ h3,
 }
 
 .parts-rail button {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.5rem;
-  align-items: start;
+  display: block;
   width: 100%;
-  padding: 0.42rem 0.55rem;
+  padding: 0.48rem 0.62rem;
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 0.8rem;
-  background: rgba(16, 17, 19, 0.72);
-  color: rgba(255, 255, 255, 0.72);
+  background: rgba(16, 17, 19, 0.78);
+  color: #f7f7f5;
   text-align: left;
   cursor: pointer;
-  backdrop-filter: blur(10px);
-}
-
-.parts-rail button span:first-child {
-  font-family: var(--mono);
-  font-size: 0.66rem;
-  letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.44);
 }
 
 .parts-rail button strong {
@@ -3361,10 +3342,10 @@ h3,
 .parts-rail button em {
   display: block;
   margin-top: 0.08rem;
-  color: rgba(255, 255, 255, 0.52);
+  color: rgba(255, 255, 255, 0.86);
   font-size: 0.66rem;
   font-style: normal;
-  line-height: 1.3;
+  line-height: 1.35;
 }
 
 .parts-rail button.is-on {
@@ -3543,10 +3524,11 @@ h3,
 .best-fit-card {
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
+  justify-content: flex-start;
   min-width: 0;
-  min-height: 15.5rem;
-  padding: 1.35rem 1.2rem 1.35rem;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
   border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 1.25rem;
   background: #16181d;
@@ -3554,6 +3536,27 @@ h3,
   opacity: 0;
   transform: translate3d(-28px, 72px, 0) rotate(-6deg) scale(0.9);
   transform-origin: 50% 100%;
+}
+
+.best-fit-photo {
+  aspect-ratio: 3 / 4;
+  flex: none;
+  background: #0c0d10;
+}
+
+.best-fit-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 42%;
+}
+
+.best-fit-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.85rem 0.85rem 1rem;
 }
 
 .best-fit-card:nth-child(1) {
@@ -3665,13 +3668,13 @@ h3,
 }
 
 .best-fit-card p {
-  margin: 0.85rem 0 0;
-  color: rgba(255, 255, 255, 0.72);
+  margin: 0;
+  color: rgba(255, 255, 255, 0.9);
   font-family: var(--editorial);
   font-style: normal;
   font-weight: 500;
-  font-size: 0.98rem;
-  line-height: 1.45;
+  font-size: 0.92rem;
+  line-height: 1.4;
 }
 
 @media (max-width: 799px) {
@@ -3700,11 +3703,27 @@ h3,
     width: 100%;
     min-height: 0;
   }
+
+  .best-fit-photo {
+    aspect-ratio: 16 / 10;
+  }
+
+  .best-fit-card-copy {
+    padding: 0.9rem 1rem 1.05rem;
+  }
+
+  .best-fit-card p {
+    font-size: 0.98rem;
+  }
 }
 
 @media (min-width: 800px) and (max-width: 1199px) {
   .best-fit-track {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .best-fit-photo {
+    aspect-ratio: 4 / 3;
   }
 }
 
@@ -5016,6 +5035,81 @@ h3,
 
 @media (prefers-reduced-motion: reduce) {
   .opening-call .call-housing .call-overlay .estimate-hero-total { animation: none; }
+}
+
+/* Q&A answers and the sections around them stay sharp. Highlighted phrases
+   use dark type on white so they do not disappear into the page. */
+.eyebrow,
+.eyebrow-light {
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.numbers .lede,
+.package-layout .lede,
+.close-copy .lede,
+.steps p,
+.shop-stats dd,
+.ask-panel-inner p,
+.faq-panel-inner p {
+  color: #f7f7f5;
+}
+
+.site-footer {
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.site-footer a,
+.site-footer button {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.site-footer a:hover,
+.site-footer button:hover {
+  color: #ffffff;
+}
+
+.float-dark {
+  background: #16181d;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  filter: none;
+}
+
+.float-dark .glass-k,
+.float-dark .glass-s {
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.float-dark .glass-n,
+.close-copy,
+.close-copy h2,
+.ask h3,
+.faq-item button {
+  color: #ffffff;
+}
+
+.numbers,
+.faq,
+.close-band,
+.close-copy,
+.site-footer,
+.ask,
+.ask-panel,
+.ask-panel-inner,
+.faq-item,
+.faq-panel,
+.faq-panel-inner {
+  filter: none;
+}
+
+.cookie-bar p,
+.cookie-option,
+.cookie-option p {
+  color: #f7f7f5;
+}
+
+.cookie-option-title {
+  color: #ffffff;
 }
 
 /* Off-screen honeypot. Not display:none, so a bot still sees the field. */

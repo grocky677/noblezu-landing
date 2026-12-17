@@ -7,11 +7,11 @@ const PLINTH_X = 640;
 const PLINTH_Y = 472;
 
 const PARTS = [
-  { id: 0, num: "All", title: "All Parts", body: "Complete residential forced-air gas furnace" },
-  { id: 1, num: "01", title: "Supply Plenum & Flue Vent", body: "Top conditioned-air transition duct and exhaust/intake flue pipes" },
-  { id: 2, num: "02", title: "Heat Exchanger & Burner Assembly", body: "Upper combustion chamber, gas manifold valve, igniter, and primary heat exchanger" },
-  { id: 3, num: "03", title: "Blower Motor & Squirrel-Cage Wheel", body: "Lower circulation fan assembly and motor housing" },
-  { id: 4, num: "04", title: "Return Air Drop & Filter Cabinet", body: "Side cold-air return duct and media filter rack" },
+  { id: 0, title: "All Parts", body: "Complete residential forced-air gas furnace" },
+  { id: 1, title: "Supply Plenum & Flue Vent", body: "Top conditioned-air transition duct and exhaust/intake flue pipes" },
+  { id: 2, title: "Heat Exchanger & Burner Assembly", body: "Upper combustion chamber, gas manifold valve, igniter, and primary heat exchanger" },
+  { id: 3, title: "Blower Motor & Squirrel-Cage Wheel", body: "Lower circulation fan assembly and motor housing" },
+  { id: 4, title: "Return Air Drop & Filter Cabinet", body: "Side cold-air return duct and media filter rack" },
 ] as const;
 
 const YAW_FOR = [0, 0.28, 0.02, 0.1, 0.52];
@@ -828,7 +828,7 @@ export function ParticleArchive() {
       <img className="archive-photo" src="/assets/gallery.jpg" alt="" />
       <canvas ref={canvasRef} className="archive-canvas" data-testid="archive-canvas" />
       <div className="archive-hud">
-        <p className="archive-brand">01 / VISUAL ARCHIVE</p>
+        <p className="archive-brand">VISUAL ARCHIVE</p>
         <p className="archive-hint">DRAG ACROSS THE FURNACE</p>
         <h2 id="archive-heading" className="sr-only">
           Jet visual engine, {label === "FURNACE" ? "HVAC furnace" : "AC condenser"}
@@ -842,7 +842,6 @@ export function ParticleArchive() {
               aria-pressed={part === item.id && mode === 0}
               onClick={() => pickPart(item.id)}
             >
-              <span>{item.num}</span>
               <span>
                 <strong>{item.title}</strong>
                 <em>{item.body}</em>
@@ -854,7 +853,7 @@ export function ParticleArchive() {
           <p className={`part-callout part-callout-${part}`} key={activePart.id}>
             <i />
             <span>
-              {activePart.num} {activePart.title}
+              {activePart.title}
             </span>
           </p>
         ) : (
@@ -865,10 +864,10 @@ export function ParticleArchive() {
         )}
         <div className="archive-pills" role="tablist" aria-label="Sculpture">
           <button type="button" role="tab" aria-selected={mode === 0} className={mode === 0 ? "is-on" : ""} onClick={() => pickMode(0)}>
-            01 Furnace
+            Furnace
           </button>
           <button type="button" role="tab" aria-selected={mode === 1} className={mode === 1 ? "is-on" : ""} onClick={() => pickMode(1)}>
-            02 Condenser
+            Condenser
           </button>
         </div>
       </div>
