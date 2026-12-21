@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useReducedMotion } from "../useReducedMotion";
-import { ParticleArchive } from "./ParticleArchive";
+import { FurnaceCutaway } from "./FurnaceCutaway";
 import { Showcase } from "./Showcase";
 
 function clamp01(value: number) {
@@ -66,7 +66,7 @@ export function ChapterTransition() {
       <div className="chapter-sequence" ref={sequenceRef}>
         <div className="chapter-sticky">
           <div className="chapter-sheet">
-            <ParticleArchive />
+            <FurnaceCutaway />
           </div>
         </div>
       </div>

@@ -5120,3 +5120,511 @@ h3,
   height: 1px;
   overflow: hidden;
 }
+
+.hero-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.hero-display .pop-line:last-child,
+.hero-display .hero-line:last-child {
+  color: #f3d2b8;
+}
+
+.opening-call .phone-feed {
+  object-position: 16% center;
+}
+
+.best-fit-photo {
+  position: relative;
+}
+
+.best-fit-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(16, 17, 19, 0) 52%, rgba(16, 17, 19, 0.55));
+  pointer-events: none;
+}
+
+.best-fit-photo img {
+  transition: transform 700ms var(--ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .best-fit-card:hover img {
+    transform: scale(1.045);
+  }
+
+  .best-fit-card:hover {
+    border-color: rgba(243, 210, 184, 0.45);
+  }
+
+  .engine-card.is-hot {
+    border-color: rgba(243, 210, 184, 0.55);
+  }
+}
+
+.archive.furnace-archive {
+  display: flex;
+  flex-direction: column;
+  height: min(100svh, 960px);
+  min-height: 680px;
+  background:
+    radial-gradient(ellipse at 36% 46%, rgba(255, 150, 80, 0.16), transparent 34%),
+    radial-gradient(ellipse at 72% 18%, rgba(255, 255, 255, 0.06), transparent 28%),
+    #101113;
+}
+
+.chapter-sheet .archive.furnace-archive {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+
+.furnace-archive .archive-canvas {
+  position: absolute;
+  inset: auto;
+  z-index: 2;
+  width: auto;
+  height: auto;
+  pointer-events: none;
+}
+
+.furnace-layout,
+.furnace-issues {
+  position: relative;
+  z-index: 3;
+}
+
+.furnace-layout {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(260px, 0.88fr);
+  gap: clamp(0.8rem, 2vw, 1.6rem);
+  align-items: center;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 4.8rem var(--pad) 0.35rem;
+}
+
+.furnace-stage {
+  position: relative;
+  container-type: size;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  place-items: center;
+}
+
+.furnace-svg {
+  display: block;
+  width: min(100cqw, calc(100cqh * 760 / 940));
+  height: auto;
+  max-height: 100%;
+  overflow: visible;
+}
+
+.furnace-svg .hit {
+  fill: transparent;
+  stroke: transparent;
+}
+
+.furnace-svg .part {
+  cursor: pointer;
+}
+
+.furnace-svg .part.is-hot .hx-cell,
+.furnace-svg .part.is-hot .valve,
+.furnace-svg[data-issue="filter"] .part.is-hot > rect:not(.hit),
+.furnace-svg[data-issue="airflow"] .blower-wheel circle {
+  stroke: #f3d2b8;
+  stroke-width: 2.4;
+}
+
+.furnace-svg .hx-cell {
+  fill: #46515b;
+  stroke: #c5ced6;
+  stroke-width: 1.6;
+}
+
+.furnace-svg[data-issue="healthy"] .hx-cell {
+  fill: #6e564b;
+}
+
+.furnace-svg[data-issue="limit"] .hx-cell {
+  fill: #8a3d34;
+}
+
+.furnace-svg .hx-glow {
+  opacity: 0.08;
+}
+
+.furnace-svg[data-issue="healthy"] .hx-glow {
+  opacity: 0.78;
+  animation: furnace-heat 1.6s ease-in-out infinite;
+}
+
+.furnace-svg[data-issue="limit"] .hx-glow {
+  opacity: 0.95;
+  fill: #ff5d3a;
+  animation: furnace-heat 0.7s ease-in-out infinite;
+}
+
+.furnace-svg .flame,
+.furnace-svg .flame-core {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: furnace-flicker 0.34s ease-in-out infinite alternate;
+}
+
+.furnace-svg .flame-1 { animation-duration: 0.28s; animation-delay: -0.1s; }
+.furnace-svg .flame-2 { animation-duration: 0.41s; animation-delay: -0.2s; }
+.furnace-svg .flame-3 { animation-duration: 0.31s; animation-delay: -0.05s; }
+
+.furnace-svg[data-issue="ignition"] .flame,
+.furnace-svg[data-issue="ignition"] .flame-core,
+.furnace-svg[data-issue="limit"] .flame,
+.furnace-svg[data-issue="limit"] .flame-core {
+  opacity: 0;
+  animation: none;
+}
+
+.furnace-svg .igniter {
+  fill: #66707a;
+}
+
+.furnace-svg[data-issue="ignition"] .igniter {
+  fill: #fff4d8;
+  filter: drop-shadow(0 0 7px #ffb15a);
+  animation: furnace-heat 0.45s ease-in-out infinite;
+}
+
+.furnace-svg .wheel {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: furnace-spin 1.05s linear infinite;
+}
+
+.furnace-svg .inducer {
+  animation-duration: 0.7s;
+}
+
+.furnace-svg[data-issue="airflow"] .blower-wheel,
+.furnace-svg[data-issue="filter"] .blower-wheel {
+  animation-duration: 2.8s;
+}
+
+.furnace-svg[data-issue="ignition"] .blower-wheel {
+  animation-play-state: paused;
+}
+
+.furnace-svg[data-issue="limit"] .blower-wheel {
+  animation-duration: 0.48s;
+}
+
+.furnace-svg .filter-media {
+  fill: none;
+  stroke: #8d8478;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.furnace-svg[data-issue="filter"] .filter-media {
+  stroke: #6a4a28;
+  stroke-width: 6;
+}
+
+.furnace-svg .sensor {
+  fill: #c8f5dc;
+}
+
+.furnace-svg .sensor-flame {
+  fill: none;
+  stroke: #9ee7c0;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.furnace-svg[data-issue="ignition"] .sensor-flame {
+  stroke: #ff8d68;
+  animation: furnace-heat 0.8s ease-in-out infinite;
+}
+
+.furnace-svg[data-issue="limit"] .sensor-limit,
+.furnace-svg[data-issue="filter"] .sensor-filter,
+.furnace-svg[data-issue="airflow"] .sensor-blower,
+.furnace-svg[data-issue="healthy"] .sensor {
+  animation: furnace-heat 1.3s ease-in-out infinite;
+}
+
+.furnace-svg[data-issue="limit"] .sensor-limit { fill: #ff6d4e; }
+.furnace-svg[data-issue="filter"] .sensor-filter { fill: #e2b15a; }
+.furnace-svg[data-issue="airflow"] .sensor-blower { fill: #9fd0ff; }
+
+.furnace-svg .cabinet-door {
+  pointer-events: none;
+}
+
+.jet-intake {
+  max-height: 100%;
+  overflow: auto;
+  padding: 1.15rem 1.15rem 1.05rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 1.35rem;
+  background: rgba(18, 20, 24, 0.78);
+  box-shadow: 0 24px 50px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+}
+
+.jet-intake h2 {
+  margin: 0.35rem 0 0;
+  color: #fff;
+  font-family: var(--sans);
+  font-weight: 760;
+  font-size: clamp(1.7rem, 2.5vw, 2.55rem);
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+}
+
+.jet-part,
+.jet-state,
+.jet-book {
+  margin: 0;
+}
+
+.jet-part {
+  margin-top: 0.45rem;
+  color: #f3d2b8;
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.jet-state {
+  margin-top: 0.85rem;
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 680;
+  letter-spacing: -0.03em;
+}
+
+.jet-reads {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+  margin: 0.75rem 0 0.35rem;
+  padding: 0;
+  list-style: none;
+}
+
+.jet-reads li {
+  padding: 0.5rem 0.65rem 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.jet-reads strong {
+  display: block;
+  color: rgba(255, 255, 255, 0.52);
+  font-size: 0.66rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.jet-reads span {
+  display: block;
+  margin-top: 0.12rem;
+  color: #fff;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.jet-line {
+  margin: 0.55rem 0 0;
+  color: rgba(255, 255, 255, 0.86);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.jet-line b {
+  display: block;
+  margin-bottom: 0.12rem;
+  color: #f3d2b8;
+  font-size: 0.66rem;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.jet-book {
+  margin-top: 0.8rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-size: 0.84rem;
+  font-weight: 650;
+}
+
+.jet-body {
+  animation: wipe 0.45s var(--ease);
+}
+
+.furnace-issues {
+  display: flex;
+  justify-content: center;
+  gap: 0.45rem;
+  width: min(1180px, 100%);
+  margin: 0 auto;
+  padding: 0.35rem var(--pad) 1rem;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.furnace-issues::-webkit-scrollbar {
+  display: none;
+}
+
+.furnace-issues button {
+  flex: 0 0 auto;
+  min-height: 42px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: rgba(16, 17, 19, 0.72);
+  color: #f7f7f5;
+  padding: 0.45rem 0.9rem;
+  font-family: var(--sans);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+}
+
+.furnace-issues button.is-on {
+  background: #f3d2b8;
+  border-color: transparent;
+  color: #1b130e;
+}
+
+@keyframes furnace-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes furnace-flicker {
+  from { transform: scale(0.94, 0.9); opacity: 0.82; }
+  to { transform: scale(1.06, 1.08); opacity: 1; }
+}
+
+@keyframes furnace-heat {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 959px) {
+  .opening-hero.showcase-section {
+    padding-bottom: 0.55rem;
+  }
+
+  .opening-intro .hero-lede {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .opening-call {
+    display: flex;
+    justify-content: center;
+    min-height: 0;
+  }
+
+  .opening-cta {
+    order: -1;
+    align-self: center;
+    margin: 0.15rem 0 0.45rem;
+  }
+
+  .opening-call .call-housing {
+    width: min(100%, 15.25rem);
+    height: auto;
+    max-height: 100%;
+    margin-inline: auto;
+  }
+
+  .opening-call .call-housing .phone {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 9 / 16;
+  }
+}
+
+@media (max-width: 800px) {
+  .archive.furnace-archive,
+  .chapter-sheet .archive.furnace-archive {
+    min-height: 100svh;
+    height: 100svh;
+  }
+
+  .furnace-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 0.58fr) auto;
+    padding: 4rem 0.85rem 0;
+    gap: 0.3rem;
+  }
+
+  .jet-intake {
+    padding: 0.7rem 0.8rem 0.75rem;
+  }
+
+  .jet-intake h2 {
+    font-size: 1.28rem;
+  }
+
+  .jet-reads {
+    margin-top: 0.45rem;
+  }
+
+  .jet-line {
+    font-size: 0.82rem;
+  }
+
+  .jet-body .jet-line:nth-of-type(2) {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .furnace-issues {
+    justify-content: flex-start;
+    padding-top: 0.2rem;
+    padding-bottom: 0.55rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .best-fit-photo img,
+  .furnace-svg .flame,
+  .furnace-svg .flame-core,
+  .furnace-svg .wheel,
+  .furnace-svg .hx-glow,
+  .furnace-svg .igniter,
+  .furnace-svg .sensor,
+  .furnace-svg .sensor-flame,
+  .jet-body {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+
+  .furnace-svg[data-issue="healthy"] .hx-glow,
+  .furnace-svg[data-issue="limit"] .hx-glow {
+    opacity: 0.8;
+  }
+}

@@ -21,7 +21,10 @@ export function Showcase({ heroRef }: Props) {
       <div className="wrap opening-layout">
         <div className="opening-copy">
           <div className="opening-intro">
-            <p className="eyebrow">Visual intake for the trades</p>
+            <p className="eyebrow hero-eyebrow">
+              <span className="live-dot" aria-hidden="true" />
+              Visual intake for the trades
+            </p>
             <PopHeading
               as="h1"
               className="hero-display"
