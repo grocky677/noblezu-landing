@@ -18,6 +18,7 @@ import {
   loadProfile,
   ownerSessionLost,
   money,
+  quoteRangeLabel,
   quoteTotal,
   recoverSubmission,
   releaseOwnerIntake,
@@ -174,6 +175,23 @@ function approvalBanner(name, result) {
   return `${summary}\nCustomer was emailed a booking link.`
 }
 
+function holdBanner(name, email, result) {
+  const address = String(result?.email?.to || email || '').trim()
+  const status = String(result?.email?.status || '')
+    .trim()
+    .toLowerCase()
+  if (!address || status === 'skipped') {
+    return `Marked Needs More Info for ${name}. No homeowner email is on file, so the inspection booking invite was not sent. Add an email and try again.`
+  }
+  if (status === 'sent') {
+    return `Marked Needs More Info & inspection booking email sent to ${address}.`
+  }
+  if (status === 'not_configured' || status === 'failed') {
+    return `Marked Needs More Info for ${name}. The inspection booking email could not be sent${address ? ` to ${address}` : ''}.`
+  }
+  return `Marked Needs More Info for ${name}. Inspection booking email status will appear in Messages when the server confirms delivery.`
+}
+
 const BOOKING_WINDOWS = {
   morning: { label: 'Morning', hours: '8–12' },
   afternoon: { label: 'Afternoon', hours: '12–4' },
@@ -294,7 +312,7 @@ function jobBrief(submission, profile) {
     `Status: ${statusLabel(submission.status)}`,
     `Submitted: ${whenLabel(submission.createdAt)}`,
     submission.completedAt ? `Completed: ${whenLabel(submission.completedAt)}` : '',
-    `Amount: ${money(quoteTotal(submission))}`,
+    `Amount: ${quoteRangeLabel(submission)}`,
     '',
     'Overview',
     overview?.headline || leadSummary(submission),
@@ -308,7 +326,7 @@ function jobBrief(submission, profile) {
     '',
     'Estimate',
     ...(lines.length ? lines : ['No line items saved.']),
-    `Total: ${money(quoteTotal(submission))}`,
+    `Total: ${quoteRangeLabel(submission)}`,
     submission.note ? `Note: ${submission.note}` : '',
   ]
     .filter((line) => line !== '')
@@ -1047,9 +1065,9 @@ export default function OwnerApp() {
             setBanner(approvalBanner(saved.name, notificationResult))
             go('overview')
           }}
-          onHeld={(saved) => {
+          onHeld={(saved, notificationResult) => {
             setOpenId(null)
-            setBanner(`Quote held for ${saved.name}.`)
+            setBanner(holdBanner(saved.name, saved.email, notificationResult))
             go('overview')
           }}
           onFinish={() => finishLead(open)}
@@ -1158,7 +1176,7 @@ function BookingCard({ submission, onFinish, onCancel, onViewRecording }) {
         ) : null}
       </div>
       <div className="od-row-side">
-        <b>{money(quoteTotal(submission))}</b>
+        <b>{quoteRangeLabel(submission)}</b>
         <span className="od-meta">Approved amount</span>
         {isFinished(submission.status) ? null : (
           <button type="button" className="od-finish" data-testid="mark-finished" onClick={() => onFinish(submission)}>
@@ -1339,7 +1357,7 @@ function Lead({ submission, onReview }) {
         </small>
       </div>
       <div className="od-lead-side">
-        <b>{money(quoteTotal(submission))}</b>
+        <b>{quoteRangeLabel(submission)}</b>
         <span className="od-meta">Free estimate</span>
         <button type="button" className="od-review" data-testid="review-watch" onClick={() => onReview(submission.id)}>
           Review & Watch →
@@ -1509,7 +1527,7 @@ function Reviews({ submissions, deleted, leadView, onLeadView, activeTabRef, del
                 </small>
               </div>
               <div className="od-row-side">
-                <b>{money(quoteTotal(item))}</b>
+                <b>{quoteRangeLabel(item)}</b>
                 {item.status === 'approved' ? <span className="od-meta">Sent {whenLabel(item.approvedAt)}</span> : null}
                 <button type="button" className="od-review" data-testid="review-watch" onClick={() => onReview(item.id)}>
                   Review & Watch →
@@ -1611,7 +1629,7 @@ function SavedFiles({ submission, profile }) {
             </li>
           ))}
         </ul>
-        <p className="od-sent">Total {money(quoteTotal(submission))}</p>
+        <p className="od-sent">Estimate range {quoteRangeLabel(submission)}</p>
         <button
           type="button"
           className="od-finish"
@@ -1706,7 +1724,7 @@ function Recordings({ submissions, profile, filter, onFilter, focusId, onReview,
                   </div>
                   <p>{leadSummary(item)}</p>
                   <small className="od-meta">
-                    {item.equipment || item.trade} · {whenLabel(item.completedAt || item.createdAt)} · {money(quoteTotal(item))}
+                    {item.equipment || item.trade} · {whenLabel(item.completedAt || item.createdAt)} · {quoteRangeLabel(item)}
                   </small>
                 </div>
                 <div className="od-row-side">
@@ -1762,7 +1780,7 @@ function Clients({ approved }) {
                 </small>
               </div>
               <div className="od-row-side">
-                <b>{money(quoteTotal(item))}</b>
+                <b>{quoteRangeLabel(item)}</b>
                 <span className="od-meta">{item.trade}</span>
               </div>
             </article>
@@ -1783,6 +1801,11 @@ function NoticeCard({ notice }) {
         {notice.type === 'booking_confirmed' ? (
           <span className="od-status is-booked" data-testid="booking-notice-badge">
             Booking
+          </span>
+        ) : null}
+        {notice.type === 'inspection_invite' ? (
+          <span className="od-status is-hold" data-testid="inspection-notice-badge">
+            Inspection
           </span>
         ) : null}
         <span className="od-meta">{notice.businessName}</span>
@@ -1868,7 +1891,7 @@ function Messages({ submissions, profile }) {
                     ))}
                   </ul>
                   <p className="od-sent">
-                    Total {money(quoteTotal(item))}. <a href="/dashboard/#/calendar">Booking link</a> for the visit.
+                    Estimate range {quoteRangeLabel(item)}. <a href="/dashboard/#/calendar">Booking link</a> for the visit.
                   </p>
                   {item.note ? <p className="od-hint">{item.note}</p> : null}
                 </div>
@@ -2225,6 +2248,8 @@ function Drawer({ submission, readOnly, onClose, onApproved, onHeld, onFinish, o
   const [tab, setTab] = useState('overview')
   const [lines, setLines] = useState(() => submission.lines.map((line) => ({ ...line })))
   const [note, setNote] = useState(submission.note)
+  const [quoteLow, setQuoteLow] = useState(() => Number(submission.quoteLow) || quoteTotal(submission) || 0)
+  const [quoteHigh, setQuoteHigh] = useState(() => Number(submission.quoteHigh) || Number(submission.quoteLow) || quoteTotal(submission) || 0)
 
   useEffect(() => {
     const onKey = (event) => {
@@ -2308,16 +2333,20 @@ function Drawer({ submission, readOnly, onClose, onApproved, onHeld, onFinish, o
               submission={submission}
               lines={lines}
               note={note}
+              quoteLow={quoteLow}
+              quoteHigh={quoteHigh}
               readOnly={readOnly}
               onLines={setLines}
               onNote={setNote}
+              onQuoteLow={setQuoteLow}
+              onQuoteHigh={setQuoteHigh}
               onApprove={async () => {
-                const result = await approveSubmission(submission.id, lines, note, submission)
+                const result = await approveSubmission(submission.id, lines, note, submission, { quoteLow, quoteHigh })
                 if (result?.submission) onApproved(result.submission, result.notificationResult)
               }}
-              onHold={() => {
-                const saved = holdSubmission(submission.id, lines, note, submission)
-                if (saved) onHeld(saved)
+              onHold={async () => {
+                const result = await holdSubmission(submission.id, lines, note, submission, { quoteLow, quoteHigh })
+                if (result?.submission) onHeld(result.submission, result.notificationResult)
               }}
             />
           ) : null}
@@ -2327,14 +2356,46 @@ function Drawer({ submission, readOnly, onClose, onApproved, onHeld, onFinish, o
   )
 }
 
-function Estimate({ submission, lines, note, readOnly, onLines, onNote, onApprove, onHold }) {
-  const [sending, setSending] = useState(false)
-  const total = lines.reduce((sum, line) => sum + (Number(line.price) || 0), 0)
+function Estimate({ submission, lines, note, quoteLow, quoteHigh, readOnly, onLines, onNote, onQuoteLow, onQuoteHigh, onApprove, onHold }) {
+  const [sending, setSending] = useState('')
   const locked = readOnly || submission.status === 'approved' || submission.status === 'booked' || isFinished(submission.status)
   const latest = submission.notifications?.[0]
+  const rangeLabel = quoteRangeLabel({ lines, quoteLow, quoteHigh })
   return (
     <div data-testid="estimate-panel">
-      <p className="od-hint">Free Estimate pending owner approval. Edit a line price or the note, then send the official quote.</p>
+      <p className="od-hint">Free Estimate pending owner approval. Edit the low and high prices or the note, then send the official quote.</p>
+      <div className="od-range" data-testid="estimate-range">
+        <label>
+          <span>Low $</span>
+          <input
+            data-testid="quote-low"
+            aria-label="Low estimate"
+            inputMode="numeric"
+            value={quoteLow}
+            disabled={locked || Boolean(sending)}
+            onChange={(event) => {
+              const digits = event.target.value.replace(/[^\d]/g, '').slice(0, 6)
+              onQuoteLow(digits === '' ? 0 : Number(digits))
+            }}
+          />
+        </label>
+        <span className="od-range-sep" aria-hidden="true">—</span>
+        <label>
+          <span>High $</span>
+          <input
+            data-testid="quote-high"
+            aria-label="High estimate"
+            inputMode="numeric"
+            value={quoteHigh}
+            disabled={locked || Boolean(sending)}
+            onChange={(event) => {
+              const digits = event.target.value.replace(/[^\d]/g, '').slice(0, 6)
+              onQuoteHigh(digits === '' ? 0 : Number(digits))
+            }}
+          />
+        </label>
+      </div>
+      <p className="od-range-label" data-testid="estimate-range-label">{rangeLabel}</p>
       <div className="od-lines">
         {lines.map((line) => (
           <label key={line.id} className="od-line">
@@ -2346,7 +2407,7 @@ function Estimate({ submission, lines, note, readOnly, onLines, onNote, onApprov
               aria-label={`${line.label} price`}
               inputMode="numeric"
               value={line.price}
-              disabled={locked || sending}
+              disabled={locked || Boolean(sending)}
               onChange={(event) => {
                 const digits = event.target.value.replace(/[^\d]/g, '').slice(0, 6)
                 const price = digits === '' ? 0 : Number(digits)
@@ -2358,14 +2419,14 @@ function Estimate({ submission, lines, note, readOnly, onLines, onNote, onApprov
       </div>
       <div className="od-total">
         <span>
-          Itemized total
+          Estimate range
           <span>Free Estimate pending owner approval</span>
         </span>
-        <b data-testid="drawer-total">{money(total)}</b>
+        <b data-testid="drawer-total">{rangeLabel}</b>
       </div>
       <label className="od-note">
         <span className="od-hint">Note</span>
-        <textarea value={note} maxLength={800} disabled={locked || sending} onChange={(event) => onNote(event.target.value)} />
+        <textarea value={note} maxLength={800} disabled={locked || Boolean(sending)} onChange={(event) => onNote(event.target.value)} />
       </label>
       {latest ? <NoticeCard notice={{ ...latest, customerName: latest.customerName || submission.name, businessName: latest.businessName || submission.businessName || '' }} /> : null}
       {locked ? (
@@ -2382,24 +2443,44 @@ function Estimate({ submission, lines, note, readOnly, onLines, onNote, onApprov
             type="button"
             className="od-approve"
             data-testid="approve-send"
-            disabled={sending}
+            disabled={Boolean(sending)}
             onClick={async () => {
               if (sending) return
-              setSending(true)
+              setSending('approve')
               try {
                 await onApprove()
               } finally {
-                setSending(false)
+                setSending('')
               }
             }}
           >
-            {sending ? 'Sending approval…' : 'Approve & Send Quote'}
+            {sending === 'approve' ? 'Sending approval…' : 'Approve & Send Quote'}
           </button>
-          <button type="button" className="od-hold" data-testid="hold-needs-info" disabled={sending} onClick={onHold}>
-            Hold / Needs Info
+          <button
+            type="button"
+            className="od-hold od-hold-inspect"
+            data-testid="hold-needs-info"
+            disabled={Boolean(sending)}
+            title="Holds this quote and emails the homeowner a link to book an on-site inspection."
+            onClick={async () => {
+              if (sending) return
+              setSending('hold')
+              try {
+                await onHold()
+              } finally {
+                setSending('')
+              }
+            }}
+          >
+            {sending === 'hold' ? 'Sending inspection invite…' : 'Hold · Needs More Info (Sends Inspection Invite)'}
           </button>
         </div>
       )}
+      {!locked ? (
+        <p className="od-hint" data-testid="hold-needs-info-hint">
+          Holds this quote and emails the homeowner a link to book an on-site inspection.
+        </p>
+      ) : null}
     </div>
   )
 }

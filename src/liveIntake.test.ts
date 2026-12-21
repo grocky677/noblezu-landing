@@ -12,6 +12,7 @@ import {
   deleteSubmission,
   fetchRemoteEstimates,
   ownerSessionLost,
+  holdSubmission,
   patchEstimate,
   publishEstimate,
   releaseOwnerIntake,
@@ -140,6 +141,35 @@ describe("liveIntake source", () => {
     expect(source).not.toContain("ownerId=demo");
     expect(source).not.toContain('ownerId: "demo"');
     expect(source).not.toContain("|| \"demo\"");
+  });
+});
+
+describe("estimate range mapping", () => {
+  it("reads quoteLow and quoteHigh from the dashboard API", () => {
+    const mapped = fromDashboardEstimate({
+      id: "est_range",
+      createdAt: "2026-12-01T15:04:00.000Z",
+      status: "pending_approval",
+      trade: "HVAC",
+      customerName: "Pat Example",
+      phone: "5555550100",
+      email: "pat@example.test",
+      address: "1 Example Street",
+      equipment: "Furnace",
+      issueTitle: "No heat",
+      issueSummary: "The furnace will not ignite.",
+      lineItems: [{ id: "li_1", label: "Labor", description: "Visit", price: 1500 }],
+      total: 1500,
+      quoteLow: 1500,
+      quoteHigh: 1800,
+      ownerNote: "",
+      approvedAt: null,
+    });
+    expect(mapped?.quoteLow).toBe(1500);
+    expect(mapped?.quoteHigh).toBe(1800);
+    const body = toDashboardEstimate(mapped!);
+    expect(body.quoteLow).toBe(1500);
+    expect(body.quoteHigh).toBe(1800);
   });
 });
 
