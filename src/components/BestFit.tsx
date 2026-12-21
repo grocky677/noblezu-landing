@@ -8,43 +8,43 @@ const CATEGORIES = [
     title: "HVAC",
     body: "Furnaces, AC condensers, heat pumps & ductless installs",
     image: "/assets/trades/hvac.jpg",
-    alt: "Technician servicing an outdoor air conditioner",
-    focus: "68% 42%",
+    alt: "Technician checking gauges on an outdoor air conditioner",
+    focus: "center",
   },
   {
     title: "Plumbing",
     body: "Water heaters, leaks, repipes & fixture replacements",
     image: "/assets/trades/plumbing.jpg",
-    alt: "Plumber replacing a drainpipe under a sink",
-    focus: "34% 42%",
+    alt: "Plumber tightening a supply line under a kitchen sink",
+    focus: "center",
   },
   {
     title: "Roofing",
     body: "Storm damage, shingle wear, flashing & full replacements",
     image: "/assets/trades/roofing.jpg",
-    alt: "Roofer installing architectural shingles",
-    focus: "46% 36%",
+    alt: "Roofer setting a shingle on a dark roof",
+    focus: "center",
   },
   {
     title: "Fence & Gate Pros",
     body: "Privacy, vinyl, chain link & custom gate installs",
     image: "/assets/trades/fence.jpg",
-    alt: "Contractor installing a cedar wood privacy fence",
-    focus: "24% 40%",
+    alt: "Contractor fastening a cedar privacy fence",
+    focus: "center",
   },
   {
     title: "Auto Detailing",
     body: "Paint correction, ceramic coating & interior restorations",
     image: "/assets/trades/auto-body.jpg",
-    alt: "Technician repairing a dented glossy car door",
-    focus: "40% 42%",
+    alt: "Detailer polishing a deep green car door",
+    focus: "center",
   },
   {
     title: "Home Services",
     body: "Electrical, garage doors, remodeling & general trades",
     image: "/assets/trades/home-services.jpg",
-    alt: "Technician inspecting a residential electrical panel and garage wiring",
-    focus: "62% 40%",
+    alt: "Electrician reading a meter beside an open residential panel",
+    focus: "center",
   },
 ] as const;
 
@@ -116,7 +116,15 @@ export function BestFit() {
             {CATEGORIES.map((item) => (
               <article key={item.title} className="best-fit-card">
                 <div className="best-fit-photo">
-                  <img src={item.image} alt={item.alt} width={1152} height={864} style={{ objectPosition: item.focus }} />
+                  <img
+                    src={item.image}
+                    alt={item.alt}
+                    width={1200}
+                    height={1600}
+                    loading="lazy"
+                    decoding="async"
+                    style={{ objectPosition: item.focus }}
+                  />
                 </div>
                 <div className="best-fit-card-copy">
                   <h3>{item.title}</h3>

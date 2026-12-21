@@ -756,7 +756,7 @@ export function MockCall({ onSeen }: Props) {
           data-sound={soundOn ? "on" : "off"}
           onClick={onTapCall}
         >
-          <img className="phone-feed" src="/assets/frozen-ac-condenser.jpg" alt="" />
+          <img className="phone-feed" src="/assets/frozen-ac-condenser.jpg" alt="" fetchPriority="high" decoding="async" />
           <div className="phone-scrim" aria-hidden="true" />
           <div className="ft-top">
             <p className="ft-caller" data-testid="facetime-badge">
