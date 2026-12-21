@@ -686,6 +686,42 @@
   margin-bottom: 14px;
 }
 
+.od-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.od-range label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 120px;
+  flex: 1 1 120px;
+}
+
+.od-range input {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+}
+
+.od-range-sep {
+  padding-bottom: 10px;
+  font-weight: 700;
+}
+
+.od-range-label {
+  margin: 0 0 14px;
+  font-weight: 650;
+}
+
 .od-approve {
   min-height: 44px;
   padding: 0 16px;
@@ -710,6 +746,22 @@
 
 .od-hold:hover {
   border-color: var(--ink-2);
+}
+
+.od-hold-inspect {
+  background: #c9ad72;
+  border-color: #c9ad72;
+  color: #111110;
+  max-width: 100%;
+  white-space: normal;
+  line-height: 1.25;
+  padding: 10px 16px;
+  text-align: center;
+}
+
+.od-hold-inspect:hover {
+  border-color: #b8964f;
+  background: #d4af37;
 }
 
 .od-sent {

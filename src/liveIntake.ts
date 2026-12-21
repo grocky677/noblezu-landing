@@ -56,9 +56,10 @@ function profileStorageKey() {
 
 function estimatesCollectionUrl(view?: "active" | "deleted") {
   if (!view) return VISUAL_INTAKE_API;
-  const url = new URL(VISUAL_INTAKE_API);
+  const base = typeof window !== "undefined" ? window.location.origin : "http://localhost";
+  const url = new URL(VISUAL_INTAKE_API, base);
   url.searchParams.set("view", view);
-  return url.toString();
+  return VISUAL_INTAKE_API.startsWith("http") ? url.toString() : `${url.pathname}${url.search}`;
 }
 
 function estimateItemUrl(id: string) {
@@ -159,6 +160,8 @@ export type Submission = {
   issue: string;
   scope: string[];
   lines: EstimateLine[];
+  quoteLow?: number | null;
+  quoteHigh?: number | null;
   note: string;
   laborRate: number;
   media: MediaAttachment;
@@ -300,13 +303,20 @@ function readNotification(
   const eventRaw = asString(item.event ?? item.title).trim() || typeRaw;
   const typeKey = normalizeNoticeType(typeRaw || eventRaw);
   const bookingNotice = typeKey === "booking_confirmed";
-  if (!message && !email.to && !email.status && !sms.to && !sms.status && !bookingNotice) return null;
+  const inspectionNotice = typeKey === "inspection_invite";
+  if (!message && !email.to && !email.status && !sms.to && !sms.status && !bookingNotice && !inspectionNotice) return null;
   const at = asString(item.at ?? item.createdAt ?? item.timestamp ?? item.sentAt).trim() || new Date().toISOString();
-  const event = bookingNotice ? "Booking confirmed" : !eventRaw || /approv/i.test(eventRaw) ? "Quote Approved" : eventRaw;
+  const event = bookingNotice
+    ? "Booking confirmed"
+    : inspectionNotice
+      ? "Inspection invite"
+      : !eventRaw || /approv/i.test(eventRaw)
+        ? "Quote Approved"
+        : eventRaw;
   return {
     id: asString(item.id).trim() || `notice-${context.id}-${index}-${at}`,
     at,
-    type: bookingNotice ? "booking_confirmed" : typeKey || "quote_approved",
+    type: bookingNotice ? "booking_confirmed" : inspectionNotice ? "inspection_invite" : typeKey || "quote_approved",
     event,
     message,
     customerName: asString(item.customerName ?? item.name).trim() || context.name,
@@ -398,6 +408,8 @@ function readSubmission(value: unknown): Submission | null {
       issue: item.issue,
       scope,
       lines: readLines(item.lines),
+      quoteLow: typeof item.quoteLow === "number" ? item.quoteLow : null,
+      quoteHigh: typeof item.quoteHigh === "number" ? item.quoteHigh : null,
       note: asString(item.note),
       laborRate: Number.isFinite(Number(item.laborRate)) ? Number(item.laborRate) : DEFAULT_PROFILE.laborRate,
       media: readMedia(item.media),
@@ -556,8 +568,17 @@ export function subscribeSubmissions(listener: () => void) {
   };
 }
 
-export function quoteTotal(submission: { lines: EstimateLine[] }) {
+export function quoteTotal(submission: { lines: EstimateLine[]; quoteLow?: number | null; quoteHigh?: number | null }) {
+  if (typeof submission.quoteLow === "number" && submission.quoteLow > 0) return submission.quoteLow;
   return submission.lines.reduce((sum, line) => sum + (Number.isFinite(line.price) ? line.price : 0), 0);
+}
+
+export function quoteRangeLabel(submission: { lines: EstimateLine[]; quoteLow?: number | null; quoteHigh?: number | null; total?: number }) {
+  const low = typeof submission.quoteLow === "number" && submission.quoteLow > 0 ? submission.quoteLow : quoteTotal(submission);
+  const high = typeof submission.quoteHigh === "number" && submission.quoteHigh > 0 ? submission.quoteHigh : low;
+  if (low > 0 && high > low) return `${money(low)} – ${money(high)}`;
+  if (low > 0) return money(low);
+  return money(0);
 }
 
 export function money(value: number) {
@@ -596,6 +617,8 @@ export type DashboardEstimate = {
   scopeOfWork: string[];
   lineItems: DashboardLine[];
   total: number;
+  quoteLow?: number | null;
+  quoteHigh?: number | null;
   ownerNote: string;
   approvedAt: string | null;
 };
@@ -975,6 +998,8 @@ export function toDashboardEstimate(submission: Submission): DashboardEstimate {
       price: line.price,
     })),
     total: quoteTotal(submission),
+    quoteLow: typeof submission.quoteLow === "number" ? submission.quoteLow : quoteTotal(submission),
+    quoteHigh: typeof submission.quoteHigh === "number" ? submission.quoteHigh : quoteTotal(submission),
     ownerNote: submission.note,
     approvedAt: submission.approvedAt ?? null,
   };
@@ -1007,12 +1032,23 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
       });
     }
   }
-  if (lines.length === 0 && Number.isFinite(Number(item.total))) {
+  const quoteLowRaw = Number(raw.quoteLow);
+  const quoteHighRaw = Number(raw.quoteHigh);
+  const quoteLow = Number.isFinite(quoteLowRaw) && quoteLowRaw > 0 ? Math.round(quoteLowRaw) : null;
+  const quoteHigh = Number.isFinite(quoteHighRaw) && quoteHighRaw > 0 ? Math.round(quoteHighRaw) : null;
+  if (lines.length === 0 && Number.isFinite(Number(item.total)) && Number(item.total) > 0) {
     lines.push({
       id: "total",
       label: "Free estimate",
       detail: "",
       price: Math.max(0, Math.round(Number(item.total))),
+    });
+  } else if (lines.length === 0 && quoteLow) {
+    lines.push({
+      id: "total",
+      label: "Free estimate",
+      detail: "",
+      price: quoteLow,
     });
   }
   const remoteMedia = Array.isArray(item.media) ? item.media : [];
@@ -1047,13 +1083,15 @@ export function fromDashboardEstimate(value: unknown): Submission | null {
       status,
       trade: asString(item.trade) || "Home Services",
       name,
-      phone: asString(item.phone),
-      email: asString(item.email),
+      phone: asString(item.phone) || asString(raw.customerPhone),
+      email: asString(item.email) || asString(raw.customerEmail),
       address: asString(item.address),
       equipment: asString(item.equipment),
       issue,
       scope,
       lines,
+      quoteLow: quoteLow ?? (Number(item.total) > 0 ? Math.round(Number(item.total)) : null),
+      quoteHigh: quoteHigh ?? quoteLow ?? (Number(item.total) > 0 ? Math.round(Number(item.total)) : null),
       note: asString(item.ownerNote),
       laborRate: DEFAULT_PROFILE.laborRate,
       media,
@@ -1126,6 +1164,8 @@ export function patchEstimate(submission: Submission, options?: { sendNotificati
     status: estimate.status,
     lineItems: estimate.lineItems,
     total: estimate.total,
+    quoteLow: estimate.quoteLow,
+    quoteHigh: estimate.quoteHigh,
     ownerNote: estimate.ownerNote,
     approvedAt: estimate.approvedAt,
   };
@@ -1653,20 +1693,25 @@ function applyDecision(
   lines: EstimateLine[],
   note: string,
   fallback?: Submission,
+  range?: { quoteLow?: number | null; quoteHigh?: number | null },
 ) {
   const profile = loadProfile();
   const stamp = new Date().toISOString();
   return replaceSubmission(id, fallback, (item) => {
     const cleanLines = readLines(lines);
     const cleanNote = note.slice(0, 800);
+    const quoteLow = typeof range?.quoteLow === "number" ? range.quoteLow : item.quoteLow;
+    const quoteHigh = typeof range?.quoteHigh === "number" ? range.quoteHigh : item.quoteHigh;
     if (status === "hold") {
-      const next: Submission = { ...item, lines: cleanLines, note: cleanNote, status: "hold", updatedAt: stamp };
+      const next: Submission = { ...item, lines: cleanLines, note: cleanNote, quoteLow, quoteHigh, status: "hold", updatedAt: stamp };
       delete next.approvedAt;
       return next;
     }
     return {
       ...item,
       lines: cleanLines,
+      quoteLow,
+      quoteHigh,
       note: cleanNote,
       status: "approved",
       approvedAt: stamp,
@@ -1716,8 +1761,9 @@ export async function approveSubmission(
   lines: EstimateLine[],
   note: string,
   fallback?: Submission,
+  range?: { quoteLow?: number | null; quoteHigh?: number | null },
 ): Promise<ApprovalResult | null> {
-  const updated = applyDecision(id, "approved", lines, note, fallback);
+  const updated = applyDecision(id, "approved", lines, note, fallback, range);
   if (!updated) return null;
   const payload = await patchEstimate(updated, { sendNotification: true });
   const direct = notificationFromPayload(payload, updated);
@@ -1738,10 +1784,32 @@ export async function approveSubmission(
   return { submission: saved ?? updated, notificationResult: direct ?? incoming[0] ?? null };
 }
 
-export function holdSubmission(id: string, lines: EstimateLine[], note: string, fallback?: Submission) {
-  const updated = applyDecision(id, "hold", lines, note, fallback);
-  if (updated) void patchEstimate(updated);
-  return updated;
+export async function holdSubmission(
+  id: string,
+  lines: EstimateLine[],
+  note: string,
+  fallback?: Submission,
+  range?: { quoteLow?: number | null; quoteHigh?: number | null },
+): Promise<ApprovalResult | null> {
+  const updated = applyDecision(id, "hold", lines, note, fallback, range);
+  if (!updated) return null;
+  const payload = await patchEstimate(updated);
+  const direct = notificationFromPayload(payload, updated);
+  const root = asRecord(payload);
+  const estimate = root ? asRecord(root.estimate) ?? root : null;
+  const logged = estimate
+    ? readNotificationList(estimate.notifications, {
+        name: updated.name,
+        businessName: updated.businessName,
+        id: updated.id,
+      })
+    : [];
+  const incoming = direct ? [direct, ...logged] : logged;
+  let saved: Submission | null = updated;
+  for (const notice of incoming) {
+    saved = attachNotification(updated.id, notice) ?? saved;
+  }
+  return { submission: saved ?? updated, notificationResult: direct ?? incoming[0] ?? null };
 }
 
 export function completeSubmission(id: string, fallback?: Submission) {

@@ -477,7 +477,7 @@ export function JobReview({ quoteId, onClose }) {
                   Approve & Send Quote
                 </button>
                 <button type="button" className={quote.hold ? 'chip on' : 'chip'} onClick={() => holdQuote(quote.id)}>
-                  Hold / Needs Info
+                  Hold · Needs More Info (Sends Inspection Invite)
                 </button>
               </div>
             ) : (
