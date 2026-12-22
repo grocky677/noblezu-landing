@@ -112,7 +112,9 @@ export function Demo() {
 
   useEffect(() => {
     if (!done) return;
-    document.getElementById("demo-confirm-title")?.focus();
+    const title = document.getElementById("demo-confirm-title");
+    title?.focus();
+    title?.scrollIntoView({ block: "start" });
   }, [done]);
 
   useEffect(() => {
