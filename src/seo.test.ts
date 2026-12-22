@@ -53,7 +53,7 @@ describe("search metadata", () => {
     expect(organization.name).toBe("Jet AI");
     expect(organization.alternateName).toEqual(["CallJetAI", "Call Jet AI", "calljetai.com"]);
     expect(organization.url).toBe("https://calljetai.com");
-    expect(organization.email).toBe("jayverh3@gmail.com");
+    expect(organization.email).toBe("calljetai03@gmail.com");
     expect(organization.logo).toBe("https://calljetai.com/logo.png");
     expect(website["@type"]).toBe("WebSite");
     expect(website.name).toBe("Jet AI");

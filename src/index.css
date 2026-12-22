@@ -1694,6 +1694,10 @@ mark {
   margin: 0;
 }
 
+.confirm .hero-actions {
+  margin-top: 1.2rem;
+}
+
 .confirm .text-link {
   margin-top: 0.8rem;
   margin-left: 0.8rem;
