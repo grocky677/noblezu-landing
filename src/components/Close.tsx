@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { PopHeading } from "./PopHeading";
 import { RouteLink } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 import { useStageMotion } from "../useStageMotion";
 
 const CARDS = [
@@ -34,10 +35,10 @@ export function Close() {
           whether you only need the link.
         </p>
         <div className="hero-actions">
-          <RouteLink className="btn btn-light" href="/demo">
+          <RouteLink className="btn btn-light" href={DEMO_BOOKING_URL}>
             Book a Demo <span aria-hidden="true">→</span>
           </RouteLink>
-          <RouteLink className="btn btn-ghost-light" href="/demo">
+          <RouteLink className="btn btn-ghost-light" href={DEMO_BOOKING_URL}>
             Work With Us <span aria-hidden="true">→</span>
           </RouteLink>
         </div>

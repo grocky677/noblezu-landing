@@ -4,6 +4,7 @@ import { LivePreview } from "./LivePreview";
 import { MockCall } from "./MockCall";
 import { PopHeading } from "./PopHeading";
 import { RouteLink } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 
 type Props = {
   heroRef?: Ref<HTMLElement>;
@@ -36,7 +37,7 @@ export function Showcase({ heroRef }: Props) {
               Built for HVAC, plumbing, roofing, auto detailing, and home services.
             </p>
             <LivePreview />
-            <RouteLink className="btn btn-dark opening-cta" href="/demo">
+            <RouteLink className="btn btn-dark opening-cta" href={DEMO_BOOKING_URL}>
               Book a Demo <span aria-hidden="true">→</span>
             </RouteLink>
           </div>

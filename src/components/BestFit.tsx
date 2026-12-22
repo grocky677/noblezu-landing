@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GravityWell } from "./GravityWell";
 import { RouteLink } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 import { useReducedMotion } from "../useReducedMotion";
 
 const CATEGORIES = [
@@ -135,7 +136,7 @@ export function BestFit() {
           </div>
         </div>
         <div className="shop-actions">
-          <RouteLink className="btn btn-light" href="/demo">
+          <RouteLink className="btn btn-light" href={DEMO_BOOKING_URL}>
             Book a Demo <span aria-hidden="true">→</span>
           </RouteLink>
         </div>

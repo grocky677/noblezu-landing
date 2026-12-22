@@ -17,7 +17,7 @@ const pages = [
       <ul>
         <li>This marketing site does not use accounts, analytics, advertising cookies, or tracking pixels.</li>
         <li>The typeface on the main page is hosted with the site. Your browser does not contact a font service for it.</li>
-        <li>There is no account and no checkout. The demo page can prepare an email to <a href="mailto:calljetai03@gmail.com">Email Jet</a> in your own mail app. That form stays in the browser. This static site does not store it on a server.</li>
+        <li>There is no account and no checkout. Book a Demo opens the 15-minute live demo calendar. This static site does not store a booking form.</li>
         <li>We do not sell or share personal information for advertising.</li>
         <li>A live visual intake, when a shop uses it, records only after the customer is asked and agrees.</li>
       </ul>
@@ -28,7 +28,7 @@ const pages = [
         <li><strong>Server logs.</strong> Our host, Render, may log technical details such as IP address, browser type, and the pages requested, to keep the site secure and running. We do not use those logs to build advertising profiles.</li>
       </ul>
       <h2>Optional third-party content</h2>
-      <p>This site does not embed maps, video players, analytics, or advertising. An email link opens your mail app, and that app’s own terms apply. If we add an optional embed later, it will stay off until you choose Accept All or switch that category on in Cookie Settings.</p>
+      <p>This site does not embed maps, video players, analytics, or advertising. An email link opens your mail app, and that app’s own terms apply. Book a Demo sends you to the live demo calendar. If we add an optional embed later, it will stay off until you choose Accept All or switch that category on in Cookie Settings.</p>
       <h2>AI visual intake and consented recording</h2>
       <p>The flagship service, when a business uses it, is a live two-way video walkaround in the customer’s browser. No app is required.</p>
       <p>Before a recording starts, the intake tells the customer that the call can be recorded and asks for consent. If the customer agrees, the service can save the call video and the high-resolution photos the walkaround captures. Those visuals are used to prepare a quote for the business that invited the call, to show the owner at the approval gate, and to keep a record of the job. They are not sold, and they are not used for advertising.</p>

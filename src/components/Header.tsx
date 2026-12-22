@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { RouteLink, useRouter } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 
 const LINKS = [
   { href: "/#overview", label: "Overview" },
   { href: "/#services", label: "Services" },
   { href: "/pricing", label: "Pricing", route: "pricing" as const },
-  { href: "/demo", label: "Book a Demo", route: "demo" as const },
+  { href: DEMO_BOOKING_URL, label: "Book a Demo" },
 ];
 
 export function Header() {
@@ -77,7 +78,7 @@ export function Header() {
         >
           Sign In
         </RouteLink>
-        <RouteLink className="nav-cta" href="/demo" onClick={() => setOpen(false)}>
+        <RouteLink className="nav-cta" href={DEMO_BOOKING_URL} onClick={() => setOpen(false)}>
           Work With Us <span aria-hidden="true">→</span>
         </RouteLink>
       </div>

@@ -7,7 +7,7 @@ export const SITE = {
   consentMaxAgeMs: 1000 * 60 * 60 * 24 * 365,
 } as const;
 
-/** 15-minute live demo calendar opened after the Book a Demo form succeeds. */
+/** 15-minute live demo calendar for Book a Demo, Work With Us, and Get Started. */
 export const DEMO_BOOKING_URL =
   "https://api.leadconnectorhq.com/widget/bookings/calljetai-15-min-live-demo";
 

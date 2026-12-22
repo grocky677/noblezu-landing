@@ -1,6 +1,7 @@
 import { GravityWell } from "./GravityWell";
 import { PopBlock, PopHeading } from "./PopHeading";
 import { RouteLink } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 
 const INCLUDED = [
   {
@@ -42,10 +43,10 @@ export function Package({ id = "services", heading = "h2" }: { id?: string; head
             The number is confirmed with you on a demo, not printed here.
           </p>
           <div className="hero-actions">
-            <RouteLink className="btn btn-dark" href="/demo">
+            <RouteLink className="btn btn-dark" href={DEMO_BOOKING_URL}>
               Book a Demo <span aria-hidden="true">→</span>
             </RouteLink>
-            <RouteLink className="btn btn-ghost" href="/demo">
+            <RouteLink className="btn btn-ghost" href={DEMO_BOOKING_URL}>
               Get Started <span aria-hidden="true">→</span>
             </RouteLink>
           </div>
