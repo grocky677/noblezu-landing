@@ -1,4 +1,5 @@
 import { RouteLink } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 
 export function Missing() {
   return (
@@ -16,7 +17,7 @@ export function Missing() {
             <RouteLink className="btn btn-dark" href="/">
               Back home <span aria-hidden="true">→</span>
             </RouteLink>
-            <RouteLink className="btn btn-ghost" href="/demo">
+            <RouteLink className="btn btn-ghost" href={DEMO_BOOKING_URL}>
               Book a Demo
             </RouteLink>
           </div>

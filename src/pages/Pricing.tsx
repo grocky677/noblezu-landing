@@ -2,6 +2,7 @@ import { Accordion } from "../components/Accordion";
 import { Package } from "../components/Package";
 import { PopHeading } from "../components/PopHeading";
 import { RouteLink } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 
 const FAQ = [
   {
@@ -52,7 +53,7 @@ export function Pricing() {
               { text: "We will open the link live.", italic: true },
             ]}
           />
-          <RouteLink className="btn btn-dark" href="/demo">
+          <RouteLink className="btn btn-dark" href={DEMO_BOOKING_URL}>
             Book a Demo <span aria-hidden="true">→</span>
           </RouteLink>
         </div>

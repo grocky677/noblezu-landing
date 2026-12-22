@@ -1,4 +1,5 @@
 import { RouteLink } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 
 const POLICIES = [
   ["Privacy Policy", "/privacy-policy.html"],
@@ -24,7 +25,7 @@ export function Footer({ onCookies }: Props) {
           <RouteLink href="/#overview">Overview</RouteLink>
           <RouteLink href="/#services">Services</RouteLink>
           <RouteLink href="/pricing">Pricing</RouteLink>
-          <RouteLink href="/demo">Book a Demo</RouteLink>
+          <RouteLink href={DEMO_BOOKING_URL}>Book a Demo</RouteLink>
         </nav>
         <nav aria-label="Policies">
           {POLICIES.map(([label, href]) => (
