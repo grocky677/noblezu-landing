@@ -2,6 +2,7 @@ import { cloneElement, useEffect, useId, useRef, useState, type FormEvent, type 
 import { PopHeading } from "../components/PopHeading";
 import { INTEREST, SERVICE_OPTIONS, TRADES } from "../offer";
 import { useRouter } from "../router";
+import { DEMO_BOOKING_URL } from "../site";
 
 type Values = {
   name: string;
@@ -68,7 +69,7 @@ function mailtoFor(values: Values) {
     `Notes: ${values.notes.trim() || "None"}`,
   ];
   const subject = `Jet walkthrough — ${oneLine(values.business)}`;
-  return `mailto:jayverh3@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
+  return `mailto:calljetai03@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(lines.join("\n"))}`;
 }
 
 const STEPS = [
@@ -100,6 +101,7 @@ export function Demo() {
   }));
   const [errors, setErrors] = useState<Errors>({});
   const [done, setDone] = useState(false);
+  const redirectTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (!pristine.current) return;
@@ -110,8 +112,16 @@ export function Demo() {
 
   useEffect(() => {
     if (!done) return;
-    document.getElementById("demo-confirm-title")?.focus();
+    const title = document.getElementById("demo-confirm-title");
+    title?.focus();
+    title?.scrollIntoView({ block: "start" });
   }, [done]);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
+    };
+  }, []);
 
   const setField = <K extends keyof Values>(key: K, value: Values[K]) => {
     pristine.current = false;
@@ -128,6 +138,15 @@ export function Demo() {
       return;
     }
     setDone(true);
+    const mailLink = document.createElement("a");
+    mailLink.href = mailtoFor(values);
+    mailLink.setAttribute("aria-hidden", "true");
+    document.body.appendChild(mailLink);
+    mailLink.click();
+    mailLink.remove();
+    redirectTimer.current = window.setTimeout(() => {
+      window.location.assign(DEMO_BOOKING_URL);
+    }, 2500);
   };
 
   return (
@@ -160,11 +179,12 @@ export function Demo() {
               <div className="confirm" data-testid="demo-confirm" role="status">
                 <p className="eyebrow">Request ready</p>
                 <h2 id="demo-confirm-title" tabIndex={-1}>
-                  Your note is ready to send.
+                  Pick a time on our calendar.
                 </h2>
                 <p>
-                  Nothing has been stored on this site, and nothing has been sent yet. The button opens your email
-                  with the details filled in. We reply about a 15-minute walkthrough.
+                  Your details are captured on this page. Nothing has been stored on this site. Your email app opens
+                  with the note filled in, then we take you to the 15-minute live demo calendar. If the calendar does
+                  not open, use the button below.
                 </p>
                 <dl className="summary">
                   <div>
@@ -202,13 +222,20 @@ export function Demo() {
                     </div>
                   ) : null}
                 </dl>
-                <a className="btn btn-dark" href={mailtoFor(values)}>
-                  Email Jet <span aria-hidden="true">→</span>
-                </a>
+                <div className="hero-actions">
+                  <a className="btn btn-dark" href={DEMO_BOOKING_URL}>
+                    Pick a Time on Our Calendar <span aria-hidden="true">→</span>
+                  </a>
+                  <a className="btn btn-ghost" href={mailtoFor(values)}>
+                    Email Jet <span aria-hidden="true">→</span>
+                  </a>
+                </div>
                 <button
                   type="button"
                   className="text-link"
                   onClick={() => {
+                    if (redirectTimer.current !== null) window.clearTimeout(redirectTimer.current);
+                    redirectTimer.current = null;
                     setDone(false);
                   }}
                 >

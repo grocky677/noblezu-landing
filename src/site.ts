@@ -1,11 +1,15 @@
 export const SITE = {
   name: "Jet",
-  email: "jayverh3@gmail.com",
+  email: "calljetai03@gmail.com",
   place: "New York, United States",
   consentKey: "nz-consent",
   consentVersion: 1,
   consentMaxAgeMs: 1000 * 60 * 60 * 24 * 365,
 } as const;
+
+/** 15-minute live demo calendar opened after the Book a Demo form succeeds. */
+export const DEMO_BOOKING_URL =
+  "https://api.leadconnectorhq.com/widget/bookings/calljetai-15-min-live-demo";
 
 export type ConsentChoice = "all" | "essential" | "custom";
 
