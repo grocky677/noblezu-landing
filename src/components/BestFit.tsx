@@ -119,8 +119,8 @@ export function BestFit() {
                   <img
                     src={item.image}
                     alt={item.alt}
-                    width={1200}
-                    height={1600}
+                    width={960}
+                    height={1280}
                     loading="lazy"
                     decoding="async"
                     style={{ objectPosition: item.focus }}
